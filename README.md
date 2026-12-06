@@ -3,7 +3,7 @@
 一个照着 iOS 备忘录做的 Android 记事本。打开就能写，关掉不用管，不会丢东西。
 
 - 包名：`com.liubai.notes`
-- 技术栈：Kotlin + Jetpack Compose + mochi + Room
+- 技术栈：Kotlin + Jetpack Compose + mochi + Room；整页模块用 Flutter（浏览器、Markdown 阅读）
 - 最低系统：Android 8.0（API 26）
 - 只出 arm64 包
 
