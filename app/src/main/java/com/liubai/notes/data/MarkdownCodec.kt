@@ -112,6 +112,7 @@ object MarkdownCodec {
      * attachmentKinds 说明每个 md 附件 id 是 image 还是 file（以它为准，覆盖语法形态）。
      * 映射里没有的附件链接和一切外部链接都原样保留为正文，一个字不丢。
      */
+    @Suppress("LoopWithTooManyJumpStatements")
     fun fromMarkdown(
         text: String,
         attachmentIdMap: Map<String, String> = emptyMap(),
