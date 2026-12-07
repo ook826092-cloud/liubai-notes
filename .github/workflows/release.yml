@@ -10,7 +10,13 @@ permissions:
   contents: write
 
 jobs:
+  # 门禁：检查不过，下面一步都不许跑，APK 打不出来。
+  # 这里调的就是 check.yml 本体，规则只有一份，不会两处走样。
+  check:
+    uses: ./.github/workflows/check.yml
+
   build:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

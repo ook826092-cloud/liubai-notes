@@ -32,7 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liubai.notes.Graph
 import com.liubai.notes.data.FolderEntity
 import com.liubai.notes.ui.components.BottomToolbar
-import androidx.compose.runtime.external.kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
@@ -255,7 +255,7 @@ fun FoldersScreen(
             visible = true,
             onDismissRequest = { showNewFolder = false },
             title = "新建文件夹",
-            actions = persistentListOf(
+            actions = listOf(
                 MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { showNewFolder = false }),
                 MochiDialogAction(
                     label = "存储",
@@ -278,7 +278,7 @@ fun FoldersScreen(
                         showNewFolder = false
                     },
                 ),
-            ),
+            ).toImmutableList(),
         ) {
             MochiDialogTextField(
                 value = newName,
@@ -294,7 +294,7 @@ fun FoldersScreen(
             visible = true,
             onDismissRequest = { renaming = null },
             title = "重新命名",
-            actions = persistentListOf(
+            actions = listOf(
                 MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { renaming = null }),
                 MochiDialogAction(
                     label = "存储",
@@ -308,7 +308,7 @@ fun FoldersScreen(
                         renaming = null
                     },
                 ),
-            ),
+            ).toImmutableList(),
         ) {
             MochiDialogTextField(
                 value = renameText,
@@ -325,7 +325,7 @@ fun FoldersScreen(
             onDismissRequest = { pendingDelete = null },
             title = "删除这个文件夹？",
             message = "文件夹里的备忘录会移到最近删除。",
-            actions = persistentListOf(
+            actions = listOf(
                 MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { pendingDelete = null }),
                 MochiDialogAction(
                     label = "删除",
@@ -339,7 +339,7 @@ fun FoldersScreen(
                         }
                     },
                 ),
-            ),
+            ).toImmutableList(),
         )
     }
 }

@@ -60,7 +60,7 @@ import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
-import androidx.compose.runtime.external.kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 /**
  * 文件夹里的备忘录列表（iOS 备忘录同款布局）：
@@ -440,7 +440,7 @@ fun TrashScreen(onBack: () -> Unit) {
             onDismissRequest = { showClearAll = false },
             title = "清空最近删除？",
             message = "这里所有备忘录会被永久删除，不能恢复。",
-            actions = persistentListOf(
+            actions = listOf(
                 MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { showClearAll = false }),
                 MochiDialogAction(
                     label = "删除",
@@ -450,7 +450,7 @@ fun TrashScreen(onBack: () -> Unit) {
                         scope.launch { Graph.notes.purgeExpired(Long.MAX_VALUE) }
                     },
                 ),
-            ),
+            ).toImmutableList(),
         )
     }
 }

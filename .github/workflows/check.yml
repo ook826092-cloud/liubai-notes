@@ -1,18 +1,21 @@
 name: 检查
 
-# 专门用来抓编译错误，不打包、不签名、不发版。
-# 每次 push 自动跑，几分钟出结果，不占发版那条流水线。
+# 每次 push 都跑；发布线也会调这个文件，先过检查才允许打包。
 on:
   push:
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  compile:
+  # ---------- Kotlin 侧 ----------
+  kotlin:
+    name: Kotlin
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -27,18 +30,44 @@ jobs:
         with:
           gradle-version: "9.9.3"
 
-      # 只编 Kotlin，不跑打包和签名，比 release 快一半以上
+      # 秒级，放最前面，最便宜的一道
+      - name: 组件库边界
+        run: |
+          fail=0
+
+          # 1. 不许绕过 mochi 直接用 Material
+          if grep -rn "androidx\.compose\.material" app/src/main/java --include=*.kt ; then
+            echo "::error::出现了 Material 引用。界面层只用 mochi，见《留白-组件与依赖管理》"
+            fail=1
+          fi
+
+          # 2. 颜色必须从 palette 取，不许在组件里硬编码
+          if grep -rnE "Color\(0x[0-9A-Fa-f]{8}\)" app/src/main/java --include=*.kt ; then
+            echo "::error::硬编码颜色。颜色一律走 mochi 的 palette"
+            fail=1
+          fi
+
+          # 3. 最低版本 33，不需要任何按版本分叉的代码
+          if grep -rn "Build\.VERSION\.SDK_INT\|VERSION_CODES" app/src/main/java --include=*.kt ; then
+            echo "::error::出现了按系统版本分叉的代码，最低版本是 33"
+            fail=1
+          fi
+
+          exit $fail
+
+      - name: 下载 ktlint
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/ktlint" \
+            https://github.com/pinterest/ktlint/releases/download/1.8.0/ktlint
+          chmod +x "$RUNNER_TEMP/ktlint"
+
+      - name: 格式检查（ktlint）
+        run: |
+          "$RUNNER_TEMP/ktlint" --relative --reporter=plain \
+            "app/src/**/*.kt" "app/src/test/**/*.kt"
+
       - name: 编 Kotlin
         run: gradle :app:compileReleaseKotlin --no-daemon --stacktrace
-
-      # 顺手扫一遍有没有人在写版本判断（最低已经是 33，不需要）
-      - name: 扫版本判断
-        run: |
-          if grep -rn "Build.VERSION.SDK_INT\|VERSION_CODES" app/src/main/java/ ; then
-            echo "::error::出现了按系统版本分叉的代码，最低版本是 33，不需要降级分支"
-            exit 1
-          fi
-          echo "没有版本判断，干净"
 
       - name: 单元测试
         run: gradle :app:testReleaseUnitTest --no-daemon --stacktrace
@@ -67,10 +96,45 @@ jobs:
           path: app/build/reports/detekt/
           if-no-files-found: ignore
 
-      - name: 留档检查报告
+      - name: 留档 Lint 报告
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lint-report
           path: app/build/reports/lint-results-*.html
           if-no-files-found: ignore
+
+  # ---------- Flutter 侧 ----------
+  # 依据《留白-开发文档》2.8 / 3.5：浏览器和 Markdown 阅读是 Flutter 整页模块，
+  # 一万多行 Dart，Kotlin 那套工具一个字都看不懂，必须单开一条。
+  flutter:
+    name: Flutter
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 模块还没搬进来时自动跳过；pubspec 一出现就自动开始检查
+    if: hashFiles('flutter/pubspec.yaml') != ''
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.9"
+          channel: stable
+          cache: true
+
+      - name: 拉依赖
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: 静态检查（含 info 级）
+        working-directory: flutter
+        run: flutter analyze --fatal-infos
+
+      - name: 格式检查
+        working-directory: flutter
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: 测试
+        working-directory: flutter
+        run: flutter test
