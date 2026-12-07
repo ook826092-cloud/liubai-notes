@@ -1,5 +1,6 @@
 package com.liubai.notes.ui.editor
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,12 +34,20 @@ import com.liubai.notes.Graph
 import com.liubai.notes.LiubaiApp
 import com.liubai.notes.data.NoteEntity
 import com.liubai.notes.ui.formatDateLine
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiBarGroup
+import ui.feice.mochi.basic.MochiBarGroupDropdownItem
+import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButtonColors
 import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.ios.LocalIosPalette
@@ -48,8 +58,11 @@ import java.util.UUID
 
 private const val SNAPSHOT_DELAY_MS = 400L
 
+/** 撤销栈最多留这么多步，再多也用不上。 */
+private const val MAX_UNDO = 50
+
 /**
- * 编辑页：顶栏左边返回、右边「完成」黄圆白勾，中间空着（iOS 备忘录同款）。
+ * 编辑页：顶栏左边返回；右边是撤销圆钮、「分享 / 更多」胶囊、「完成」黄圆白勾（iOS 26 备忘录同款）。
  * 正文从上到下是日期小字、标题 22 粗、正文 17，全都走主题的字阶，不写死字号。
  * 键盘弹起时正文区整体从下面收上去（imePadding），不另加键盘工具条。
  */
@@ -88,6 +101,12 @@ fun EditorScreen(
     var loaded by remember(id) { mutableStateOf(false) }
     // 只有真编辑过才写库：否则打开旧笔记什么都没改，也会把「修改时间」刷成现在
     var dirty by remember(id) { mutableStateOf(false) }
+    // 删掉之后不能再被 save() 救回来：离开页面时 onDispose 还会再存一次
+    var deleted by remember(id) { mutableStateOf(false) }
+    // 撤销栈：每次改动前把上一版（标题 + 正文）压进去
+    val history = remember(id) { mutableStateListOf<Pair<String, String>>() }
+    var moreExpanded by remember(id) { mutableStateOf(false) }
+    var showDelete by remember(id) { mutableStateOf(false) }
 
     // onDispose 是最晚的一次机会，那时读普通变量拿到的是旧快照，所以统一走 updatedState
     val snapTitle = rememberUpdatedState(title)
@@ -97,8 +116,11 @@ fun EditorScreen(
     val snapLocked = rememberUpdatedState(locked)
     val snapDirty = rememberUpdatedState(dirty)
     val snapLoaded = rememberUpdatedState(loaded)
+    val snapDeleted = rememberUpdatedState(deleted)
 
     fun save() {
+        // 已经删了，再存就是把它救回来
+        if (snapDeleted.value) return
         // 没读到库里的内容就存，会把原来那条覆盖成空
         if (!snapLoaded.value) return
         // 一个字没动就不写，免得白刷修改时间
@@ -130,6 +152,45 @@ fun EditorScreen(
     DisposableEffect(id) {
         onDispose { save() }
     }
+
+    fun pushHistory() {
+        history.add(title to body)
+        if (history.size > MAX_UNDO) history.removeAt(0)
+    }
+
+    fun undo() {
+        val last = history.removeLastOrNull() ?: return
+        title = last.first
+        body = last.second
+        dirty = true
+    }
+
+    val context = LocalContext.current
+
+    fun share() {
+        val text = listOf(title, body).filter { it.isNotBlank() }.joinToString("\n\n").trim()
+        if (text.isBlank()) return
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+        context.startActivity(Intent.createChooser(send, "分享"))
+    }
+
+    // 「更多」菜单：置顶和删除两项，跟列表页长按菜单一致
+    val moreItems =
+        remember(pinned) {
+            listOf(
+                MochiItem(
+                    if (pinned) "取消置顶" else "置顶",
+                    icon = { tint -> MochiIonicon("pin", size = 20.dp, tint = tint, contentDescription = null) },
+                ),
+                MochiItem("删除", destructive = true, icon = { tint ->
+                    MochiIonicon("trash-outline", size = 20.dp, tint = tint, contentDescription = null)
+                }),
+            ).toImmutableList()
+        }
 
     // 新建：读完（虽然新建没东西可读）就把光标放标题上，键盘直接起来
     LaunchedEffect(loaded, freshNote) {
@@ -186,6 +247,54 @@ fun EditorScreen(
                 }
             },
             actions = {
+                // 撤销：独立圆钮，iOS 26 编辑页右上第一颗；没有可撤的步就置灰
+                MochiBarIconButton(
+                    onClick = { undo() },
+                    enabled = history.isNotEmpty(),
+                ) {
+                    MochiIonicon(
+                        name = "arrow-undo-outline",
+                        size = 20.dp,
+                        tint = palette.yellow,
+                        contentDescription = "撤销",
+                    )
+                }
+
+                // 分享 + 更多 共用一颗胶囊
+                MochiBarGroup {
+                    MochiBarGroupItem(onClick = { share() }) {
+                        MochiIonicon(
+                            name = "share-outline",
+                            size = 20.dp,
+                            tint = palette.yellow,
+                            contentDescription = "分享",
+                        )
+                    }
+                    MochiBarGroupDropdownItem(
+                        expanded = moreExpanded,
+                        onExpandedChange = { moreExpanded = it },
+                        items = moreItems,
+                        onItemClick = { index ->
+                            moreExpanded = false
+                            when (index) {
+                                0 -> {
+                                    pinned = !pinned
+                                    dirty = true
+                                }
+
+                                1 -> showDelete = true
+                            }
+                        },
+                    ) {
+                        MochiIonicon(
+                            name = "ellipsis-horizontal",
+                            size = 20.dp,
+                            tint = palette.yellow,
+                            contentDescription = "更多",
+                        )
+                    }
+                }
+
                 DoneButton(
                     onClick = {
                         focus.clearFocus()
@@ -207,6 +316,7 @@ fun EditorScreen(
             BasicTextField(
                 value = title,
                 onValueChange = {
+                    if (it != title) pushHistory()
                     title = it
                     dirty = true
                 },
@@ -234,6 +344,7 @@ fun EditorScreen(
             BasicTextField(
                 value = body,
                 onValueChange = {
+                    if (it != body) pushHistory()
                     body = it
                     dirty = true
                 },
@@ -256,6 +367,31 @@ fun EditorScreen(
 
             Spacer(Modifier.height(60.dp))
         }
+    }
+
+    // 删除要二次确认：iOS 备忘录删之前也会问一句
+    if (showDelete) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { showDelete = false },
+            title = "删除这条备忘录？",
+            message = "删掉的备忘录会移到最近删除。",
+            actions =
+                listOf(
+                    MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { showDelete = false }),
+                    MochiDialogAction(
+                        label = "删除",
+                        role = MochiDialogActionRole.Destructive,
+                        onClick = {
+                            showDelete = false
+                            // 先立旗：离开页面时 onDispose 还会 save()，不拦住就白删了
+                            deleted = true
+                            appScope.launch { Graph.notes.softDelete(id, System.currentTimeMillis()) }
+                            onBack()
+                        },
+                    ),
+                ).toImmutableList(),
+        )
     }
 }
 
