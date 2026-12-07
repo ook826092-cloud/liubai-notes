@@ -23,6 +23,8 @@ coroutinesTest = "1.10.2"
 sqliteAndroid = "80cedc8888"
 # zip 打包解包。系统自带的 java.util.zip 不认 GBK 文件名，导入 zip 会乱码
 zip4j = "2.11.6"
+# 附件块里的图片预览。大图采样、EXIF 旋转、内存缓存都归它管，自己用 BitmapFactory 解大图容易崩
+coil = "2.7.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -59,6 +61,7 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 # 自带一份 SQLite（系统那份没编 FTS5），配合 jniLibs 里的 libsimple.so 提供 simple 分词器
 sqlite-android = { module = "com.github.rikkahub:sqlite-android", version.ref = "sqliteAndroid" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
+coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 
 [plugins]
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }

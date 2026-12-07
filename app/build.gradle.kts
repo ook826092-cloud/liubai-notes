@@ -127,6 +127,7 @@ dependencies {
 
     // 导入导出 zip（GBK 文件名不乱码）
     implementation(libs.zip4j)
+    implementation(libs.coil.compose)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

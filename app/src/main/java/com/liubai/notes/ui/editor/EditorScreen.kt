@@ -1,8 +1,10 @@
 package com.liubai.notes.ui.editor
 
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -48,6 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liubai.notes.DEFAULT_FOLDER_ID
 import com.liubai.notes.Graph
 import com.liubai.notes.LiubaiApp
+import com.liubai.notes.data.AttachmentEntity
+import com.liubai.notes.data.AttachmentStore
 import com.liubai.notes.data.Block
 import com.liubai.notes.data.BlockCodec
 import com.liubai.notes.data.BlockType
@@ -145,6 +149,8 @@ fun EditorScreen(
     // 格式工具条作用在有焦点的那一块上；没有焦点就落到最后一块
     var focusedBlockId by remember(id) { mutableStateOf<String?>(null) }
     var focusRequestId by remember(id) { mutableStateOf<String?>(null) }
+    // 这篇笔记的附件：id → 行。插入和删除时跟着改，不用每次重查库
+    var attachments by remember(id) { mutableStateOf(emptyMap<String, AttachmentEntity>()) }
 
     // onDispose 是最晚的一次机会，那时读普通变量拿到的是旧快照，所以统一走 updatedState
     val snapTitle = rememberUpdatedState(title)
@@ -311,6 +317,68 @@ fun EditorScreen(
         dirty = true
     }
 
+    /** 插入一个附件：文件落盘 → 写 attachments 表 → 在光标所在块后面插一个附件块。 */
+    fun addAttachment(
+        uri: Uri,
+        kind: String,
+    ) {
+        val key = AttachmentStore.copyIn(context, uri)
+        if (key == null) {
+            Toast.makeText(context, "这个文件读不了", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val meta = AttachmentStore.meta(context, uri)
+        val name = meta?.first ?: "附件"
+        val entity =
+            AttachmentEntity(
+                id = UUID.randomUUID().toString(),
+                noteId = id,
+                kind = kind,
+                name = name,
+                size = meta?.second ?: 0L,
+                refType = AttachmentStore.REF_LOCAL,
+                refValue = key,
+                mime = AttachmentStore.mimeOf(context, uri),
+                createdAt = System.currentTimeMillis(),
+            )
+        appScope.launch { Graph.attachments.upsert(entity) }
+        attachments = attachments + (entity.id to entity)
+        pushHistory(true)
+        val block =
+            Block(
+                type = if (kind == "image") BlockType.IMAGE else BlockType.FILE,
+                text = name,
+                attachmentId = entity.id,
+            )
+        val anchor = blocks.indexOfFirst { it.id == focusedBlockId }
+        val updated = blocks.toMutableList()
+        if (anchor >= 0) updated.add(anchor + 1, block) else updated.add(block)
+        // 附件块后面得留一块能打字的，不然插完图就没地方写字了
+        if (updated.last().id == block.id) updated.add(Block())
+        blocks = updated
+        dirty = true
+    }
+
+    /**
+     * 删附件块：块、库里的行、磁盘上的文件一起清。
+     * 不进撤销栈——撤销回来的块已经没有文件了，给一个「附件已丢失」的空块更让人糊涂。
+     */
+    fun removeAttachment(blockId: String) {
+        val block = blocks.firstOrNull { it.id == blockId } ?: return
+        val updated = blocks.filterNot { it.id == blockId }
+        blocks = if (updated.isEmpty()) listOf(Block()) else updated
+        dirty = true
+        block.attachmentId?.let { attachmentId ->
+            val entity = attachments[attachmentId]
+            attachments = attachments - attachmentId
+            appScope.launch {
+                Graph.attachments.delete(attachmentId)
+                entity?.let { AttachmentStore.delete(context, it.refValue) }
+            }
+        }
+        Toast.makeText(context, "附件已删除", Toast.LENGTH_SHORT).show()
+    }
+
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
             if (uri != null) {
@@ -331,6 +399,16 @@ fun EditorScreen(
                 val ok = Transfer.writeText(context, uri, Transfer.exportMarkdown(note))
                 Toast.makeText(context, if (ok) "导出好了" else "导出失败", Toast.LENGTH_SHORT).show()
             }
+        }
+
+    val photoLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            uri?.let { addAttachment(it, "image") }
+        }
+
+    val fileLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            uri?.let { addAttachment(it, "file") }
         }
 
     fun share() {
@@ -365,6 +443,18 @@ fun EditorScreen(
                         MochiIonicon("download-outline", size = 20.dp, tint = tint, contentDescription = null)
                     },
                 ),
+                MochiItem(
+                    "插入照片",
+                    icon = { tint ->
+                        MochiIonicon("image-outline", size = 20.dp, tint = tint, contentDescription = null)
+                    },
+                ),
+                MochiItem(
+                    "插入文件",
+                    icon = { tint ->
+                        MochiIonicon("document-outline", size = 20.dp, tint = tint, contentDescription = null)
+                    },
+                ),
                 MochiItem("删除", destructive = true, icon = { tint ->
                     MochiIonicon("trash-outline", size = 20.dp, tint = tint, contentDescription = null)
                 }),
@@ -394,6 +484,7 @@ fun EditorScreen(
                     pinned = note.pinned
                     locked = note.locked
                     targetFolder = note.folderId ?: DEFAULT_FOLDER_ID
+                    attachments = Graph.attachments.byNote(id).associateBy { it.id }
                 }
             }
             loaded = true
@@ -486,6 +577,16 @@ fun EditorScreen(
                                 }
 
                                 3 -> {
+                                    photoLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    )
+                                }
+
+                                4 -> {
+                                    fileLauncher.launch(arrayOf("*/*"))
+                                }
+
+                                5 -> {
                                     showDelete = true
                                 }
                             }
@@ -560,18 +661,28 @@ fun EditorScreen(
 
             blocks.forEachIndexed { index, block ->
                 key(block.id) {
-                    BlockRow(
-                        block = block,
-                        number = BlockCodec.numberAt(blocks, index),
-                        placeholder = if (index == 0 && block.type == BlockType.BODY) "开始写…" else null,
-                        focusRequest = focusRequestId == block.id,
-                        onFocusHandled = { focusRequestId = null },
-                        onFocused = { focusedBlockId = block.id },
-                        onTextChange = { text -> updateText(block.id, text) },
-                        onSplit = { text -> splitBlock(block.id, text) },
-                        onBackspaceAtStart = { backspaceAtStart(block.id) },
-                        onToggleChecked = { toggleChecked(block.id) },
-                    )
+                    if (block.type == BlockType.IMAGE || block.type == BlockType.FILE) {
+                        val attachment = block.attachmentId?.let { attachments[it] }
+                        AttachmentRow(
+                            block = block,
+                            attachment = attachment,
+                            onOpen = { attachment?.let { openAttachment(context, it) } },
+                            onRemove = { removeAttachment(block.id) },
+                        )
+                    } else {
+                        BlockRow(
+                            block = block,
+                            number = BlockCodec.numberAt(blocks, index),
+                            placeholder = if (index == 0 && block.type == BlockType.BODY) "开始写…" else null,
+                            focusRequest = focusRequestId == block.id,
+                            onFocusHandled = { focusRequestId = null },
+                            onFocused = { focusedBlockId = block.id },
+                            onTextChange = { text -> updateText(block.id, text) },
+                            onSplit = { text -> splitBlock(block.id, text) },
+                            onBackspaceAtStart = { backspaceAtStart(block.id) },
+                            onToggleChecked = { toggleChecked(block.id) },
+                        )
+                    }
                 }
             }
 
