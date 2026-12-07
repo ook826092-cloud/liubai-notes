@@ -142,57 +142,56 @@ object BlockCodec {
     /** 把数组里的对象一个个切出来，字符串里的花括号不算数。 */
     private fun splitObjects(src: String): List<String> {
         val out = mutableListOf<String>()
-        var index = 0
-        while (index < src.length) {
-            if (src[index] != '{') {
-                index++
-                continue
-            }
-            var depth = 0
-            var inString = false
-            var escaped = false
-            var cursor = index
-            var end = -1
-            while (cursor < src.length) {
-                val c = src[cursor]
-                when {
-                    escaped -> {
-                        escaped = false
-                    }
-
-                    inString && c == '\\' -> {
-                        escaped = true
-                    }
-
-                    c == '"' -> {
-                        inString = !inString
-                    }
-
-                    inString -> {
-                        Unit
-                    }
-
-                    c == '{' -> {
-                        depth++
-                    }
-
-                    else -> {
-                        if (c == '}') {
-                            depth--
-                            if (depth == 0) {
-                                end = cursor
-                                break
-                            }
-                        }
-                    }
-                }
-                cursor++
-            }
+        var index = src.indexOf('{')
+        while (index >= 0) {
+            val end = objectEnd(src, index)
             if (end < 0) break
             out.add(src.substring(index, end + 1))
-            index = end + 1
+            index = src.indexOf('{', end + 1)
         }
         return out
+    }
+
+    /** 从 start（一个 `{`）找到和它配对的 `}``，字符串里的花括号不算数；找不到返回 -1。 */
+    private fun objectEnd(
+        src: String,
+        start: Int,
+    ): Int {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var cursor = start
+        while (cursor < src.length) {
+            val c = src[cursor]
+            when {
+                escaped -> {
+                    escaped = false
+                }
+
+                inString && c == '\\' -> {
+                    escaped = true
+                }
+
+                c == '"' -> {
+                    inString = !inString
+                }
+
+                inString -> {
+                    Unit
+                }
+
+                c == '{' -> {
+                    depth++
+                }
+
+                c == '}' -> {
+                    depth--
+                    if (depth == 0) return cursor
+                }
+            }
+            cursor++
+        }
+        return -1
     }
 
     private fun parseBlock(obj: String): Block? {
