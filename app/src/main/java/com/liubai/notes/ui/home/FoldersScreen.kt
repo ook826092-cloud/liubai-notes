@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
@@ -159,7 +161,14 @@ fun FoldersScreen(
                         )
                     },
                     action = {
-                        MochiButton(onClick = { newName = ""; showNewFolder = true }) {
+                        MochiButton(
+                            onClick = { newName = ""; showNewFolder = true },
+                            // 不传 colors 取的是 tint（系统蓝），和整套黄色动作色对不上
+                            colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled).copy(
+                                container = palette.yellow,
+                                content = Color.Black,
+                            ),
+                        ) {
                             Text("新建文件夹")
                         }
                     },

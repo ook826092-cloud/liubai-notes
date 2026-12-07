@@ -35,6 +35,7 @@ import com.liubai.notes.Graph
 import com.liubai.notes.data.NoteEntity
 import com.liubai.notes.ui.components.BottomToolbar
 import com.liubai.notes.ui.formatDeletedAt
+import com.liubai.notes.ui.formatNoteCount
 import com.liubai.notes.ui.formatStamp
 import com.liubai.notes.ui.isToday
 import kotlinx.coroutines.launch
@@ -101,7 +102,7 @@ fun NotesScreen(
     ) {
         MochiLazyCompactTitleScaffold(
             title = title,
-            subtitle = if (notes.isNotEmpty()) "${notes.size} 条备忘录" else null,
+            subtitle = if (notes.isNotEmpty()) formatNoteCount(notes.size) else null,
             contentSpacing = 0.dp,
             navigationIcon = {
                 MochiBarIconButton(onClick = onBack) {
@@ -392,7 +393,7 @@ fun TrashScreen(onBack: () -> Unit) {
                                     Text(
                                         text = "恢复",
                                         style = styles.body,
-                                        color = palette.tint,
+                                        color = palette.yellow,
                                         maxLines = 1,
                                         modifier = Modifier
                                             .clip(CircleShape)

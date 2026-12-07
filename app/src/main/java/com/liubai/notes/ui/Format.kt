@@ -39,7 +39,7 @@ fun formatDeletedAt(millis: Long): String {
 }
 
 /** 大标题下的副标题：4 个备忘录。 */
-fun formatNoteCount(count: Int): String = "$count 个备忘录"
+fun formatNoteCount(count: Int): String = "$count 条备忘录"
 
 fun isToday(millis: Long): Boolean {
     val now = Calendar.getInstance()
