@@ -32,6 +32,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -142,7 +143,7 @@ internal fun BlockRow(
         remember(block.spans, highlights, currentHighlight, palette) {
             VisualTransformation { text ->
                 TransformedText(
-                    annotated = annotateBlock(text.text, block.spans, highlights, currentHighlight, palette.yellow),
+                    text = annotateBlock(text.text, block.spans, highlights, currentHighlight, palette.yellow),
                     offsetMapping = OffsetMapping.Identity,
                 )
             }

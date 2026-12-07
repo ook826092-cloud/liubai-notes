@@ -997,7 +997,7 @@ private fun TitleField(
         remember(highlights, currentHighlight, palette) {
             VisualTransformation { text ->
                 TransformedText(
-                    annotated = annotateBlock(text.text, emptyList(), highlights, currentHighlight, palette.yellow),
+                    text = annotateBlock(text.text, emptyList(), highlights, currentHighlight, palette.yellow),
                     offsetMapping = OffsetMapping.Identity,
                 )
             }
