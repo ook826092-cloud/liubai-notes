@@ -160,7 +160,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                             // 打开的瞬间就把已经过期的清掉，不然开关要等下次启动才生效
                             if (enabled) {
                                 scope.launch {
-                                    Graph.notes.purgeExpired(
+                                    Graph.purgeTrashBefore(
                                         System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS,
                                     )
                                     Graph.noteFts.pruneOrphans()

@@ -3,7 +3,8 @@ package com.liubai.notes.data
 import java.util.UUID
 
 /**
- * 正文块的六种类型。0.2 只做块级结构，字符级样式（粗体 / 斜体 / 下划线）留 0.3。
+ * 正文块的类型。0.2 的六种是纯文字块；0.3 加两种附件块。
+ * 字符级样式（粗体 / 斜体 / 下划线）还在后面。
  */
 enum class BlockType(
     val key: String,
@@ -14,6 +15,8 @@ enum class BlockType(
     BULLET("ul"),
     NUMBER("ol"),
     CHECK("check"),
+    IMAGE("image"),
+    FILE("file"),
     ;
 
     companion object {
@@ -31,6 +34,8 @@ data class Block(
     val text: String = "",
     val checked: Boolean = false,
     val indent: Int = 0,
+    /** 附件块挂的附件 id（对应 attachments 表）；文字块为 null。 */
+    val attachmentId: String? = null,
 ) {
     companion object {
         /** 缩进最多三级，再深在手机上没法看。 */
@@ -56,6 +61,7 @@ object BlockCodec {
             sb.append("\",\"x\":\"").append(escape(block.text))
             sb.append("\",\"c\":").append(block.checked)
             sb.append(",\"i\":").append(block.indent.coerceIn(0, Block.MAX_INDENT))
+            block.attachmentId?.let { sb.append(",\"a\":\"").append(escape(it)).append('"') }
             sb.append('}')
         }
         sb.append("]}")
@@ -199,6 +205,7 @@ object BlockCodec {
         var text = ""
         var checked = false
         var indent = 0
+        var attachmentId: String? = null
         var index = 0
         while (index < obj.length) {
             val c = obj[index]
@@ -217,6 +224,7 @@ object BlockCodec {
                 when (key.first) {
                     "t" -> type = BlockType.fromKey(value.first)
                     "x" -> text = value.first
+                    "a" -> attachmentId = value.first
                 }
             } else {
                 val start = index
@@ -233,6 +241,7 @@ object BlockCodec {
             text = text,
             checked = checked,
             indent = indent.coerceIn(0, Block.MAX_INDENT),
+            attachmentId = attachmentId,
         )
     }
 

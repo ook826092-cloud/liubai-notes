@@ -31,3 +31,29 @@ data class NoteEntity(
     val locked: Boolean = false,
     val deletedAt: Long? = null,
 )
+
+/**
+ * 附件。**只存引用（refType + refValue），绝不存绝对路径**——换设备、换目录都不受影响。
+ *
+ * refType 五种：local（内部目录里的文件）、doc（md / zip 包内的相对路径）、
+ * url（https 外链）、data（内联 data URI）、asset（包内资源）。
+ */
+@Entity(
+    tableName = "attachments",
+    indices = [Index("noteId")],
+)
+data class AttachmentEntity(
+    @PrimaryKey val id: String,
+    val noteId: String,
+    /** image / file */
+    val kind: String,
+    val name: String,
+    val size: Long,
+    val refType: String,
+    val refValue: String,
+    val mime: String,
+    val width: Int = 0,
+    val height: Int = 0,
+    val durationMs: Long = 0,
+    val createdAt: Long,
+)

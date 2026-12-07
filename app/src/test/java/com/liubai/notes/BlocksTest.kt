@@ -135,6 +135,36 @@ class BlocksTest {
     }
 
     @Test
+    fun attachment_blocks_round_trip() {
+        val source =
+            listOf(
+                Block(type = BlockType.IMAGE, text = "照片.jpg", attachmentId = "att-1"),
+                Block(type = BlockType.FILE, text = "合同.pdf", attachmentId = "att-2"),
+                Block(text = "正文"),
+            )
+
+        val decoded = BlockCodec.decode(BlockCodec.encode(source))
+
+        assertEquals(BlockType.IMAGE, decoded?.get(0)?.type)
+        assertEquals("att-1", decoded?.get(0)?.attachmentId)
+        assertEquals(BlockType.FILE, decoded?.get(1)?.type)
+        assertEquals("att-2", decoded?.get(1)?.attachmentId)
+        // 文字块不带附件
+        assertNull(decoded?.get(2)?.attachmentId)
+    }
+
+    @Test
+    fun old_json_without_attachment_id_still_parses() {
+        // 0.2 存的 JSON 没有 a 字段，升级上来必须照读不误
+        val decoded = BlockCodec.decode("""{"v":1,"blocks":[{"t":"h1","x":"标题","c":false,"i":0}]}""")
+
+        assertEquals(1, decoded?.size)
+        assertEquals(BlockType.HEADING, decoded?.get(0)?.type)
+        assertEquals("标题", decoded?.get(0)?.text)
+        assertNull(decoded?.get(0)?.attachmentId)
+    }
+
+    @Test
     fun checked_state_survives() {
         val source =
             listOf(

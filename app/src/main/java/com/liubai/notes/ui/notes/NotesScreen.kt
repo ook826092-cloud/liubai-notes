@@ -653,7 +653,7 @@ fun TrashScreen(onBack: () -> Unit) {
     // 开着「保留 30 天」就顺手把过期的清掉，不然底下那句话只是句空话
     LaunchedEffect(keepTrash) {
         if (keepTrash) {
-            Graph.notes.purgeExpired(System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS)
+            Graph.purgeTrashBefore(System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS)
             Graph.noteFts.pruneOrphans()
         }
     }
@@ -774,7 +774,7 @@ fun TrashScreen(onBack: () -> Unit) {
                         onClick = {
                             showClearAll = false
                             scope.launch {
-                                Graph.notes.purgeExpired(Long.MAX_VALUE)
+                                Graph.purgeTrashBefore(Long.MAX_VALUE)
                                 Graph.noteFts.pruneOrphans()
                             }
                         },

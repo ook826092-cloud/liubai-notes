@@ -89,6 +89,9 @@ interface NoteDao {
         folderId: String?,
     )
 
+    @Query("SELECT id FROM notes WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
+    suspend fun expiredIds(cutoff: Long): List<String>
+
     @Query("DELETE FROM notes WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
     suspend fun purgeExpired(cutoff: Long)
 
@@ -100,4 +103,28 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun purge(id: String)
+}
+
+@Dao
+interface AttachmentDao {
+    @Query("SELECT * FROM attachments WHERE noteId = :noteId ORDER BY createdAt ASC")
+    fun observeByNote(noteId: String): Flow<List<AttachmentEntity>>
+
+    @Query("SELECT * FROM attachments WHERE noteId = :noteId ORDER BY createdAt ASC")
+    suspend fun byNote(noteId: String): List<AttachmentEntity>
+
+    @Query("SELECT * FROM attachments WHERE id = :id")
+    suspend fun byId(id: String): AttachmentEntity?
+
+    @Query("SELECT * FROM attachments")
+    suspend fun all(): List<AttachmentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(attachment: AttachmentEntity)
+
+    @Query("DELETE FROM attachments WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM attachments WHERE noteId = :noteId")
+    suspend fun deleteByNote(noteId: String)
 }
