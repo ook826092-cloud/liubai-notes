@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">留白</string>
+    <string name="folders">文件夹</string>
+    <string name="notes">备忘录</string>
+    <string name="recently_deleted">最近删除</string>
+    <string name="new_folder">新建文件夹</string>
+    <string name="new_note">新建备忘录</string>
+    <string name="search_hint">搜索</string>
+    <string name="empty_notes">还没有备忘录</string>
+    <string name="editor_title_hint">标题</string>
+    <string name="editor_body_hint">开始写…</string>
+    <string name="todays">今天</string>
+    <string name="earlier">更早</string>
+</resources>

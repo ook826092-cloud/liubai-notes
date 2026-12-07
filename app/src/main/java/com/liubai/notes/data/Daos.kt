@@ -1,0 +1,60 @@
+package com.liubai.notes.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface FolderDao {
+
+    @Query("SELECT * FROM folders ORDER BY sortOrder ASC, createdAt ASC")
+    fun observeAll(): Flow<List<FolderEntity>>
+
+    @Query("SELECT * FROM folders WHERE id = :id")
+    suspend fun byId(id: String): FolderEntity?
+
+    @Query("SELECT COUNT(*) FROM folders")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(folder: FolderEntity)
+
+    @Query("DELETE FROM folders WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
+@Dao
+interface NoteDao {
+
+    @Query(
+        """
+        SELECT * FROM notes
+        WHERE deletedAt IS NULL AND (:folderId IS NULL OR folderId = :folderId)
+        ORDER BY pinned DESC, updatedAt DESC
+        """
+    )
+    fun observeActive(folderId: String?): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    fun observeTrash(): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun byId(id: String): NoteEntity?
+
+    @Query("SELECT COUNT(*) FROM notes WHERE folderId = :folderId AND deletedAt IS NULL")
+    fun observeCount(folderId: String): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(note: NoteEntity)
+
+    @Query("UPDATE notes SET deletedAt = :ts, updatedAt = :ts WHERE id = :id")
+    suspend fun softDelete(id: String, ts: Long)
+
+    @Query("UPDATE notes SET deletedAt = NULL, updatedAt = :ts WHERE id = :id")
+    suspend fun restore(id: String, ts: Long)
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun purge(id: String)
+}

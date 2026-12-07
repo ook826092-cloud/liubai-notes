@@ -13,3 +13,8 @@
 *.keystore
 /local.properties
 .kotlin/
+
+# 本地签名配置，永不入库
+keystore.properties
+.gradle-cache/
+*.hprof

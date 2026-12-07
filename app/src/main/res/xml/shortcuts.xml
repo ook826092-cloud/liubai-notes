@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_note"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_note"
+        android:shortcutShortLabel="@string/new_note">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="liubai://new"
+            android:targetPackage="com.liubai.notes"
+            android:targetClass="com.liubai.notes.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/search_hint">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="liubai://search"
+            android:targetPackage="com.liubai.notes"
+            android:targetClass="com.liubai.notes.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="trash"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_trash"
+        android:shortcutShortLabel="@string/recently_deleted">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="liubai://trash"
+            android:targetPackage="com.liubai.notes"
+            android:targetClass="com.liubai.notes.MainActivity" />
+    </shortcut>
+</shortcuts>
