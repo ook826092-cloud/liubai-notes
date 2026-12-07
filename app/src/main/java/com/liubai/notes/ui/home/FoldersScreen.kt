@@ -1,5 +1,6 @@
 package com.liubai.notes.ui.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,12 +27,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liubai.notes.Graph
 import com.liubai.notes.data.FolderEntity
 import com.liubai.notes.ui.components.BottomToolbar
+import io.github.robinpcrd.cupertino.icons.CupertinoIcons
+import io.github.robinpcrd.cupertino.icons.outlined.Gear
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarGroup
@@ -68,6 +72,7 @@ import java.util.UUID
 fun FoldersScreen(
     onOpenFolder: (FolderEntity) -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenSettings: () -> Unit,
     onNewNote: () -> Unit,
 ) {
     val folders by Graph.folders.observeAll().collectAsStateWithLifecycle(emptyList())
@@ -247,6 +252,22 @@ fun FoldersScreen(
                                 size = 22.dp,
                                 tint = palette.yellow,
                                 contentDescription = null,
+                            )
+                        },
+                        leadingStyle = MochiListLeadingStyle.Symbol,
+                        chevron = true,
+                    )
+
+                    // 设置：图标换成 cupertino 的 SF Symbols，跟上面几行的 mochi 图标混着用
+                    MochiListRow(
+                        title = "设置",
+                        onClick = onOpenSettings,
+                        leading = {
+                            Image(
+                                imageVector = CupertinoIcons.Outlined.Gear,
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(palette.yellow),
+                                modifier = Modifier.size(22.dp),
                             )
                         },
                         leadingStyle = MochiListLeadingStyle.Symbol,

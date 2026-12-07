@@ -1,0 +1,228 @@
+package com.liubai.notes.ui.settings
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.liubai.notes.Graph
+import com.liubai.notes.data.NoteSort
+import com.liubai.notes.data.Settings
+import io.github.robinpcrd.cupertino.CupertinoSegmentedControl
+import io.github.robinpcrd.cupertino.CupertinoSegmentedControlTab
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.icons.CupertinoIcons
+import io.github.robinpcrd.cupertino.icons.outlined.ArrowUpArrowDown
+import io.github.robinpcrd.cupertino.icons.outlined.Clock
+import io.github.robinpcrd.cupertino.icons.outlined.Eye
+import io.github.robinpcrd.cupertino.icons.outlined.NoteText
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.ios.LocalIosPalette
+import ui.feice.mochi.navigation.MochiCompactTitleScaffold
+import ui.feice.mochi.theme.MochiDefaults
+import ui.feice.mochi.theme.MochiTheme
+
+/**
+ * 设置页：三个组件库各管一摊。
+ * 骨架、顶栏、返回钮、文字用 mochi；分组小标题、卡片、偏好行用 miuix；
+ * 图标、开关、分段控件用 compose-cupertino。
+ * 颜色全部走 mochi 色板，不自己写死值，miuix 的默认配色（HyperOS 那一套）不参与渲染。
+ */
+@OptIn(ExperimentalCupertinoApi::class)
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val palette = LocalIosPalette.current
+    val styles = MochiTheme.textStyles
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val sort by Settings.noteSort.collectAsStateWithLifecycle()
+    val showPreview by Settings.showPreview.collectAsStateWithLifecycle()
+    val keepTrash by Settings.keepTrash30Days.collectAsStateWithLifecycle()
+
+    val version =
+        remember(context) {
+            runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }.getOrNull() ?: "0.1.0"
+        }
+
+    MochiCompactTitleScaffold(
+        title = "设置",
+        navigationIcon = {
+            MochiBarIconButton(onClick = onBack) {
+                MochiIonicon(
+                    name = "chevron-back",
+                    size = 22.dp,
+                    tint = palette.yellow,
+                    contentDescription = "返回",
+                )
+            }
+        },
+        background = MochiDefaults.groupedBackground(),
+    ) {
+        SmallTitle(
+            text = "备忘录",
+            textColor = palette.secondaryLabel,
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            colors =
+                CardDefaults.defaultColors(
+                    color = MochiDefaults.groupedContainer(),
+                    contentColor = palette.label,
+                ),
+            // miuix 的 Card 有两个重载，不写 onClick 会歧义；传 null 就是不可点的那一个
+            onClick = null,
+        ) {
+            // 排序方式：标题一行，分段控件占一整行
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SfSymbol(CupertinoIcons.Outlined.ArrowUpArrowDown, palette.yellow)
+                    Spacer(Modifier.width(12.dp))
+                    Text(text = "排序方式", style = styles.body, color = palette.label)
+                }
+                Spacer(Modifier.height(10.dp))
+                CupertinoSegmentedControl(
+                    selectedTabIndex = sort.ordinal,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    NoteSort.entries.forEach { option ->
+                        CupertinoSegmentedControlTab(
+                            onClick = { Settings.setNoteSort(option) },
+                            isSelected = option == sort,
+                        ) {
+                            Text(text = option.label, style = styles.subhead, color = palette.label)
+                        }
+                    }
+                }
+            }
+
+            SettingsDivider()
+
+            ArrowPreference(
+                title = "显示预览",
+                summary = "列表里显示正文的第一行",
+                titleColor = BasicComponentDefaults.titleColor(color = palette.label),
+                summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
+                startAction = { SfSymbol(CupertinoIcons.Outlined.Eye, palette.yellow) },
+                endActions = {
+                    CupertinoSwitch(
+                        checked = showPreview,
+                        onCheckedChange = { Settings.setShowPreview(it) },
+                    )
+                },
+            )
+
+            SettingsDivider()
+
+            ArrowPreference(
+                title = "最近删除保留 30 天",
+                summary = if (keepTrash) "超过 30 天的备忘录会自动清掉" else "已关闭，删掉的备忘录会一直留着",
+                titleColor = BasicComponentDefaults.titleColor(color = palette.label),
+                summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
+                startAction = { SfSymbol(CupertinoIcons.Outlined.Clock, palette.yellow) },
+                endActions = {
+                    CupertinoSwitch(
+                        checked = keepTrash,
+                        onCheckedChange = { enabled ->
+                            Settings.setKeepTrash30Days(enabled)
+                            // 打开的瞬间就把已经过期的清掉，不然开关要等下次启动才生效
+                            if (enabled) {
+                                scope.launch {
+                                    Graph.notes.purgeExpired(
+                                        System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                },
+            )
+        }
+
+        SmallTitle(
+            text = "关于",
+            textColor = palette.secondaryLabel,
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            colors =
+                CardDefaults.defaultColors(
+                    color = MochiDefaults.groupedContainer(),
+                    contentColor = palette.label,
+                ),
+            onClick = null,
+        ) {
+            ArrowPreference(
+                title = "留白",
+                summary = "版本 $version",
+                titleColor = BasicComponentDefaults.titleColor(color = palette.label),
+                summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
+                startAction = { SfSymbol(CupertinoIcons.Outlined.NoteText, palette.yellow) },
+            )
+        }
+
+        Spacer(Modifier.height(56.dp))
+    }
+}
+
+/** SF Symbols 图标：cupertino 提供矢量，mochi 没有吃 ImageVector 的图标组件，所以用 foundation 的 Image 自己画。 */
+@Composable
+private fun SfSymbol(
+    image: ImageVector,
+    tint: Color,
+) {
+    Image(
+        imageVector = image,
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(tint),
+        modifier = Modifier.size(22.dp),
+    )
+}
+
+/** 卡片里行与行之间的细线，从左边 16 起，和 iOS 分组列表一样。 */
+@Composable
+private fun SettingsDivider() {
+    val palette = LocalIosPalette.current
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp)
+                .height(0.5.dp)
+                .background(palette.separator),
+    )
+}

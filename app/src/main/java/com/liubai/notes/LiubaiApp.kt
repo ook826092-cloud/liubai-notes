@@ -3,6 +3,7 @@ package com.liubai.notes
 import android.app.Application
 import androidx.room.Room
 import com.liubai.notes.data.LiubaiDatabase
+import com.liubai.notes.data.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +16,8 @@ class LiubaiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // 设置要先读出来，Graph.init 里的清理要用
+        Settings.init(this)
         Graph.init(this)
     }
 }
@@ -43,6 +46,10 @@ object Graph {
                         createdAt = now,
                     ),
                 )
+            }
+            // 「最近删除保留 30 天」开了就真的清，不然这个开关是句空话
+            if (Settings.keepTrash30Days.value) {
+                notes.purgeExpired(System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS)
             }
         }
     }

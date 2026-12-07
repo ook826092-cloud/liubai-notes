@@ -21,6 +21,7 @@ import com.liubai.notes.ui.editor.EditorScreen
 import com.liubai.notes.ui.home.FoldersScreen
 import com.liubai.notes.ui.notes.NotesScreen
 import com.liubai.notes.ui.notes.TrashScreen
+import com.liubai.notes.ui.settings.SettingsScreen
 import com.liubai.notes.ui.theme.LiubaiTheme
 import ui.feice.mochi.theme.MochiDefaults
 import kotlin.coroutines.cancellation.CancellationException
@@ -42,6 +43,8 @@ sealed interface Screen {
     ) : Screen
 
     data object Trash : Screen
+
+    data object Settings : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -112,6 +115,7 @@ private fun LiubaiRoot(deepLink: String?) {
                 FoldersScreen(
                     onOpenFolder = { push(Screen.Notes(it.id, it.name)) },
                     onOpenTrash = { push(Screen.Trash) },
+                    onOpenSettings = { push(Screen.Settings) },
                     onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) },
                 )
             }
@@ -135,6 +139,10 @@ private fun LiubaiRoot(deepLink: String?) {
 
             is Screen.Trash -> {
                 TrashScreen(onBack = { pop() })
+            }
+
+            is Screen.Settings -> {
+                SettingsScreen(onBack = { pop() })
             }
         }
     }

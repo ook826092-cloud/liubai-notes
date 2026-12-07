@@ -108,6 +108,11 @@ dependencies {
     implementation(libs.mochi)
     implementation(libs.mochi.ios)
     implementation(libs.mochi.icons)
+    // 三个组件库各管一摊：mochi 管视觉语言，cupertino 补 iOS 控件和 SF Symbols，miuix 出设置页的分组小标题/卡片/行
+    implementation(libs.cupertino)
+    implementation(libs.cupertino.icons.extended)
+    implementation(libs.miuix.ui)
+    implementation(libs.miuix.preference)
     implementation(libs.kotlinx.collections.immutable)
 
     implementation(libs.room.runtime)

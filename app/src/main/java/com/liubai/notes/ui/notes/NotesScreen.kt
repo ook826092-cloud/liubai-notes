@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liubai.notes.Graph
 import com.liubai.notes.data.NoteEntity
+import com.liubai.notes.data.NoteSort
+import com.liubai.notes.data.Settings
 import com.liubai.notes.ui.components.BottomToolbar
 import com.liubai.notes.ui.formatDeletedAt
 import com.liubai.notes.ui.formatNoteCount
@@ -76,23 +79,40 @@ fun NotesScreen(
     val notes by Graph.notes.observeActive(folderId).collectAsStateWithLifecycle(emptyList())
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
+    val sort by Settings.noteSort.collectAsStateWithLifecycle()
+    val showPreview by Settings.showPreview.collectAsStateWithLifecycle()
 
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
+    // 库里的顺序固定是「置顶在前 + 修改时间倒序」，另外两种排序在内存里排
+    val ordered =
+        remember(notes, sort) {
+            when (sort) {
+                NoteSort.UPDATED -> notes
+                NoteSort.CREATED -> notes.sortedByDescending { it.createdAt }
+                NoteSort.TITLE -> notes.sortedBy { it.title.lowercase() }
+            }
+        }
+
     val visible =
         if (query.isBlank()) {
-            notes
+            ordered
         } else {
-            notes.filter {
+            ordered.filter {
                 it.title.contains(query, true) || it.preview.contains(query, true)
             }
         }
     // 置顶的单独一组放最上面（iOS 备忘录的「已置顶」），剩下的再按今天 / 更早分。
     // partition 一趟分完，不写两遍 filter。
     val (pinnedNotes, rest) = visible.partition { it.pinned }
-    val today = rest.filter { isToday(it.updatedAt) }
-    val earlier = rest.filterNot { isToday(it.updatedAt) }
+
+    // 按创建时间排就按创建时间分组；按标题排的时候不分组，iOS 也是一整张平铺列表
+    fun stampOf(note: NoteEntity): Long = if (sort == NoteSort.CREATED) note.createdAt else note.updatedAt
+
+    val grouped = sort != NoteSort.TITLE
+    val today = if (grouped) rest.filter { isToday(stampOf(it)) } else emptyList()
+    val earlier = if (grouped) rest.filterNot { isToday(stampOf(it)) } else emptyList()
 
     MochiToolbarScaffold(
         toolbar = {
@@ -161,7 +181,30 @@ fun NotesScreen(
                 itemsIndexed(pinnedNotes, key = { _, note -> note.id }) { index, note ->
                     NoteRow(
                         note = note,
+                        stamp = stampOf(note),
+                        showPreview = showPreview,
                         showSeparator = index != pinnedNotes.lastIndex,
+                        onClick = { onOpenNote(note.id) },
+                        onPin = {
+                            scope.launch {
+                                Graph.notes.upsert(note.copy(pinned = !note.pinned))
+                            }
+                        },
+                        onDelete = {
+                            scope.launch { Graph.notes.softDelete(note.id, System.currentTimeMillis()) }
+                        },
+                    )
+                }
+            }
+
+            // 按标题排：不分组，一整张平铺列表
+            if (!grouped && rest.isNotEmpty()) {
+                itemsIndexed(rest, key = { _, note -> note.id }) { index, note ->
+                    NoteRow(
+                        note = note,
+                        stamp = stampOf(note),
+                        showPreview = showPreview,
+                        showSeparator = index != rest.lastIndex,
                         onClick = { onOpenNote(note.id) },
                         onPin = {
                             scope.launch {
@@ -180,6 +223,8 @@ fun NotesScreen(
                 itemsIndexed(today, key = { _, note -> note.id }) { index, note ->
                     NoteRow(
                         note = note,
+                        stamp = stampOf(note),
+                        showPreview = showPreview,
                         showSeparator = index != today.lastIndex,
                         onClick = { onOpenNote(note.id) },
                         onPin = {
@@ -199,6 +244,8 @@ fun NotesScreen(
                 itemsIndexed(earlier, key = { _, note -> note.id }) { index, note ->
                     NoteRow(
                         note = note,
+                        stamp = stampOf(note),
+                        showPreview = showPreview,
                         showSeparator = index != earlier.lastIndex,
                         onClick = { onOpenNote(note.id) },
                         onPin = {
@@ -239,6 +286,8 @@ private fun NoteGroupHeader(text: String) {
 @Composable
 private fun NoteRow(
     note: NoteEntity,
+    stamp: Long,
+    showPreview: Boolean,
     showSeparator: Boolean,
     onClick: () -> Unit,
     onPin: () -> Unit,
@@ -312,12 +361,12 @@ private fun NoteRow(
             }
             Row(modifier = Modifier.padding(top = 2.dp)) {
                 Text(
-                    text = formatStamp(note.updatedAt),
+                    text = formatStamp(stamp),
                     style = styles.subhead,
                     color = palette.secondaryLabel,
                     maxLines = 1,
                 )
-                if (note.preview.isNotBlank()) {
+                if (showPreview && note.preview.isNotBlank()) {
                     Text(
                         text = "  " + note.preview.replace("\n", " "),
                         style = styles.subhead,
@@ -343,6 +392,14 @@ fun TrashScreen(onBack: () -> Unit) {
     var showClearAll by remember { mutableStateOf(false) }
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
+    val keepTrash by Settings.keepTrash30Days.collectAsStateWithLifecycle()
+
+    // 开着「保留 30 天」就顺手把过期的清掉，不然底下那句话只是句空话
+    LaunchedEffect(keepTrash) {
+        if (keepTrash) {
+            Graph.notes.purgeExpired(System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS)
+        }
+    }
 
     Column(
         modifier =
@@ -396,7 +453,12 @@ fun TrashScreen(onBack: () -> Unit) {
             } else {
                 item {
                     MochiListSection(
-                        footer = "删除的备忘录会在这里保留 30 天。",
+                        footer =
+                            if (keepTrash) {
+                                "删除的备忘录会在这里保留 30 天。"
+                            } else {
+                                "已关闭自动清理，删掉的备忘录会一直留在这里。"
+                            },
                     ) {
                         notes.forEach { note ->
                             MochiListRow(
