@@ -125,6 +125,9 @@ dependencies {
     // 搜索：自带 SQLite + simple 分词器（做法照抄 rikkahub，见《设计决策记录》ADR-011）
     implementation(libs.sqlite.android)
 
+    // 导入导出 zip（GBK 文件名不乱码）
+    implementation(libs.zip4j)
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
