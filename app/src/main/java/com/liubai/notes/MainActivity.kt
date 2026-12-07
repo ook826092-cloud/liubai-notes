@@ -2,15 +2,23 @@ package com.liubai.notes
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import kotlin.coroutines.cancellation.CancellationException
+import ui.feice.mochi.theme.MochiDefaults
 import com.liubai.notes.ui.editor.EditorScreen
 import com.liubai.notes.ui.home.FoldersScreen
 import com.liubai.notes.ui.notes.NotesScreen
@@ -45,6 +53,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun LiubaiRoot(deepLink: String?) {
     var stack by remember { mutableStateOf(listOf<Screen>(Screen.Folders)) }
+    // 预测性返回：手指往回拖的时候当前页就跟着缩小、右移，松手才真退，中途划回来就弹回去。
+    // 这是 Android 13 起系统级的返回手势，不是我们自己模拟的。
+    var backProgress by remember { mutableStateOf(0f) }
 
     fun push(screen: Screen) {
         stack = stack + screen
@@ -63,28 +74,52 @@ private fun LiubaiRoot(deepLink: String?) {
         }
     }
 
-    BackHandler(enabled = stack.size > 1) { pop() }
+    PredictiveBackHandler(enabled = stack.size > 1) { progress ->
+        try {
+            progress.collect { backProgress = it.progress }
+        } catch (e: CancellationException) {
+            // 手指划回来了，退回去
+            backProgress = 0f
+            throw e
+        }
+        backProgress = 0f
+        pop()
+    }
 
-    when (val top = stack.last()) {
-        is Screen.Folders -> FoldersScreen(
-            onOpenFolder = { push(Screen.Notes(it.id, it.name)) },
-            onOpenTrash = { push(Screen.Trash) },
-            onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) }
-        )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MochiDefaults.groupedBackground())
+            .graphicsLayer {
+                val p = backProgress
+                if (p > 0f) {
+                    scaleX = 1f - 0.06f * p
+                    scaleY = 1f - 0.06f * p
+                    translationX = 28.dp.toPx() * p
+                }
+            }
+    ) {
+        when (val top = stack.last()) {
+            is Screen.Folders -> FoldersScreen(
+                onOpenFolder = { push(Screen.Notes(it.id, it.name)) },
+                onOpenTrash = { push(Screen.Trash) },
+                onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) }
+            )
 
-        is Screen.Notes -> NotesScreen(
-            folderId = top.folderId,
-            title = top.folderName,
-            onBack = { pop() },
-            onOpenNote = { push(Screen.Editor(it, top.folderId)) }
-        )
+            is Screen.Notes -> NotesScreen(
+                folderId = top.folderId,
+                title = top.folderName,
+                onBack = { pop() },
+                onOpenNote = { push(Screen.Editor(it, top.folderId)) }
+            )
 
-        is Screen.Editor -> EditorScreen(
-            noteId = top.noteId,
-            folderId = top.folderId,
-            onBack = { pop() }
-        )
+            is Screen.Editor -> EditorScreen(
+                noteId = top.noteId,
+                folderId = top.folderId,
+                onBack = { pop() }
+            )
 
-        is Screen.Trash -> TrashScreen(onBack = { pop() })
+            is Screen.Trash -> TrashScreen(onBack = { pop() })
+        }
     }
 }
