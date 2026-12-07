@@ -79,14 +79,21 @@ fun NotesScreen(
     val today = visible.filter { isToday(it.updatedAt) }
     val earlier = visible.filterNot { isToday(it.updatedAt) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MochiDefaults.groupedBackground()),
+    MochiToolbarScaffold(
+        toolbar = {
+            BottomToolbar(
+                query = query,
+                onQueryChange = { query = it },
+                searchPlaceholder = "搜索",
+                onCreate = { onOpenNote("") },
+                createDescription = "新建备忘录",
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        },
+        background = MochiDefaults.groupedBackground(),
     ) {
         MochiLazyCompactTitleScaffold(
             title = title,
-            modifier = Modifier.weight(1f),
             contentSpacing = 0.dp,
             navigationIcon = {
                 MochiBarIconButton(onClick = onBack) {
@@ -155,16 +162,8 @@ fun NotesScreen(
                 }
             }
 
-            item { Spacer(Modifier.height(24.dp)) }
+            item { Spacer(Modifier.height(56.dp)) }
         }
-
-        BottomToolbar(
-            query = query,
-            onQueryChange = { query = it },
-            searchPlaceholder = "搜索",
-            onCreate = { onOpenNote("") },
-            createDescription = "新建备忘录",
-        )
     }
 }
 

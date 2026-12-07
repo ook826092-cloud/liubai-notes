@@ -42,12 +42,13 @@ import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiDialogTextField
 import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.MochiToolbarScaffold
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.ios.LocalIosPalette
-import ui.feice.mochi.navigation.MochiLargeTitleScaffold
+import ui.feice.mochi.navigation.MochiCompactTitleScaffold
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.list.MochiListSection
@@ -94,14 +95,29 @@ fun FoldersScreen(
         }
     }
 
-    androidx.compose.foundation.layout.Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MochiDefaults.groupedBackground()),
+    MochiToolbarScaffold(
+        toolbar = {
+            BottomToolbar(
+                query = query,
+                onQueryChange = { query = it },
+                searchPlaceholder = "搜索",
+                onCreate = onNewNote,
+                createDescription = "新建备忘录",
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        },
+        background = MochiDefaults.groupedBackground(),
     ) {
-        MochiLargeTitleScaffold(
-            title = "文件夹",
-            modifier = Modifier.weight(1f),
+        MochiCompactTitleScaffold(
+            title = "",
+            navigationIcon = {
+                Text(
+                    text = "文件夹",
+                    style = styles.navTitle,
+                    color = palette.label,
+                    maxLines = 1,
+                )
+            },
             actions = {
                 MochiBarIconButton(
                     onClick = {
@@ -141,7 +157,7 @@ fun FoldersScreen(
                         }
                     },
                 )
-                Spacer(Modifier.height(MochiListDefaults.SectionSpacing))
+                Spacer(Modifier.height(56.dp))
             }
 
             if (query.isNotBlank() && visible.isEmpty()) {
@@ -209,17 +225,9 @@ fun FoldersScreen(
                         chevron = true,
                     )
                 }
-                Spacer(Modifier.height(MochiListDefaults.SectionSpacing))
+                Spacer(Modifier.height(56.dp))
             }
         }
-
-        BottomToolbar(
-            query = query,
-            onQueryChange = { query = it },
-            searchPlaceholder = "搜索",
-            onCreate = onNewNote,
-            createDescription = "新建备忘录",
-        )
     }
 
     // 新建文件夹
