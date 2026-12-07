@@ -34,8 +34,8 @@ import com.liubai.notes.data.FolderEntity
 import com.liubai.notes.ui.components.BottomToolbar
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
-import ui.feice.mochi.basic.MochiBarButton
-import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiBarGroup
+import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
@@ -119,23 +119,30 @@ fun FoldersScreen(
                 )
             },
             actions = {
-                MochiBarIconButton(
-                    onClick = {
-                        newName = ""
-                        showNewFolder = true
-                    },
-                ) {
-                    MochiIonicon(
-                        name = "folder-open-outline",
-                        size = 22.dp,
-                        tint = palette.yellow,
-                        contentDescription = "新建文件夹",
-                    )
+                // 两个动作共用一颗胶囊：新建文件夹 + 编辑/完成
+                MochiBarGroup {
+                    MochiBarGroupItem(
+                        onClick = {
+                            newName = ""
+                            showNewFolder = true
+                        },
+                    ) {
+                        MochiIonicon(
+                            name = "folder-open-outline",
+                            size = 22.dp,
+                            tint = palette.yellow,
+                            contentDescription = "新建文件夹",
+                        )
+                    }
+                    MochiBarGroupItem(onClick = { editing = !editing }) {
+                        Text(
+                            text = if (editing) "完成" else "编辑",
+                            style = styles.subhead,
+                            color = palette.yellow,
+                            maxLines = 1,
+                        )
+                    }
                 }
-                MochiBarButton(
-                    text = if (editing) "完成" else "编辑",
-                    onClick = { editing = !editing },
-                )
             },
             background = MochiDefaults.groupedBackground(),
         ) {

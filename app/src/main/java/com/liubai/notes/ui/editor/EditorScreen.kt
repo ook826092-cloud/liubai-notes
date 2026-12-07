@@ -44,6 +44,9 @@ import com.liubai.notes.ui.formatDateLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiButtonColors
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.ios.LocalIosPalette
@@ -236,48 +239,36 @@ fun EditorScreen(
 }
 
 /**
- * 顶栏右上角的「完成」：30 的黄色实心圆 + 黑色勾，外面留 44 的点击区。
- * 按下去缩到 0.92，松手弹回来，和 mochi 按钮同样的手感。
+ * 顶栏右上角的「完成」：44 的黄色实心圆，黑勾。
+ * 手感全部来自 [MochiIconButton]——按下放大、光心跟手、松手阻尼回弹，
+ * 不是自己贴一块底色再挂个 clickable。
  */
 @Composable
 private fun DoneButton(onClick: () -> Unit) {
     val palette = LocalIosPalette.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
-        label = "done-scale",
-    )
+    val colors = remember(palette) {
+        MochiButtonColors(
+            container = palette.yellow,
+            content = Color.Black,
+            outline = Color.Transparent,
+            pressedContainer = Color.Transparent,
+            glow = Color.White.copy(alpha = 0.35f),
+            disabledContainer = palette.yellow.copy(alpha = 0.4f),
+            disabledContent = Color.Black.copy(alpha = 0.3f),
+        )
+    }
 
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = "完成" },
-        contentAlignment = Alignment.Center,
+    MochiIconButton(
+        onClick = onClick,
+        style = MochiButtonStyle.Filled,
+        colors = colors,
+        size = 44.dp,
     ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .clip(CircleShape)
-                .background(palette.yellow),
-            contentAlignment = Alignment.Center,
-        ) {
-            MochiIonicon(
-                name = "checkmark",
-                size = 17.dp,
-                tint = Color.Black,
-                contentDescription = null,
-            )
-        }
+        MochiIonicon(
+            name = "checkmark",
+            size = 18.dp,
+            tint = Color.Black,
+            contentDescription = "完成",
+        )
     }
 }

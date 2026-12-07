@@ -1,6 +1,7 @@
 package com.liubai.notes.ui.notes
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -37,7 +39,9 @@ import com.liubai.notes.ui.formatStamp
 import com.liubai.notes.ui.isToday
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiContextMenu
 import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiToolbarScaffold
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
@@ -69,6 +73,8 @@ fun NotesScreen(
     val styles = MochiTheme.textStyles
 
     var query by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     val visible = if (query.isBlank()) {
         notes
@@ -95,6 +101,7 @@ fun NotesScreen(
     ) {
         MochiLazyCompactTitleScaffold(
             title = title,
+            subtitle = if (notes.isNotEmpty()) "${notes.size} 条备忘录" else null,
             contentSpacing = 0.dp,
             navigationIcon = {
                 MochiBarIconButton(onClick = onBack) {
@@ -148,6 +155,27 @@ fun NotesScreen(
                         note = note,
                         showSeparator = index != today.lastIndex,
                         onClick = { onOpenNote(note.id) },
+                        onCopy = {
+                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as android.content.ClipboardManager
+                            cm.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    "备忘录",
+                                    buildString {
+                                        if (note.title.isNotBlank()) appendLine(note.title)
+                                        append(note.bodyPlain)
+                                    },
+                                )
+                            )
+                        },
+                        onPin = {
+                            scope.launch {
+                                Graph.notes.upsert(note.copy(pinned = !note.pinned))
+                            }
+                        },
+                        onDelete = {
+                            scope.launch { Graph.notes.softDelete(note.id, System.currentTimeMillis()) }
+                        },
                     )
                 }
             }
@@ -159,6 +187,27 @@ fun NotesScreen(
                         note = note,
                         showSeparator = index != earlier.lastIndex,
                         onClick = { onOpenNote(note.id) },
+                        onCopy = {
+                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as android.content.ClipboardManager
+                            cm.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    "备忘录",
+                                    buildString {
+                                        if (note.title.isNotBlank()) appendLine(note.title)
+                                        append(note.bodyPlain)
+                                    },
+                                )
+                            )
+                        },
+                        onPin = {
+                            scope.launch {
+                                Graph.notes.upsert(note.copy(pinned = !note.pinned))
+                            }
+                        },
+                        onDelete = {
+                            scope.launch { Graph.notes.softDelete(note.id, System.currentTimeMillis()) }
+                        },
                     )
                 }
             }
@@ -190,10 +239,38 @@ private fun NoteRow(
     note: NoteEntity,
     showSeparator: Boolean,
     onClick: () -> Unit,
+    onCopy: () -> Unit,
+    onPin: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
+    val menuItems = remember {
+        listOf(
+            MochiItem("拷贝", icon = { tint ->
+                MochiIonicon("copy-outline", size = 20.dp, tint = tint, contentDescription = null)
+            }),
+            MochiItem("收藏", icon = { tint ->
+                MochiIonicon("heart-outline", size = 20.dp, tint = tint, contentDescription = null)
+            }),
+            MochiItem("删除", destructive = true, icon = { tint ->
+                MochiIonicon("trash-outline", size = 20.dp, tint = tint, contentDescription = null)
+            }),
+        )
+    }
 
+    MochiContextMenu(
+        items = menuItems,
+        onItemClick = { index ->
+            when (index) {
+                0 -> onCopy()
+                1 -> onPin()
+                2 -> onDelete()
+            }
+        },
+        shape = RoundedCornerShape(16.dp),
+        cornerRadius = 16.dp,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -239,6 +316,7 @@ private fun NoteRow(
                 )
             }
         }
+    }
     }
 }
 
