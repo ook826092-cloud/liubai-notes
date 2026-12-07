@@ -1,20 +1,13 @@
 package com.liubai.notes.ui.editor
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -25,18 +18,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.liubai.notes.DEFAULT_FOLDER_ID
@@ -61,9 +49,9 @@ import java.util.UUID
 private const val SNAPSHOT_DELAY_MS = 400L
 
 /**
- * 编辑页：顶栏左边返回、右边「完成」黄圆勾，中间空着（iOS 备忘录同款）。
+ * 编辑页：顶栏左边返回、右边「完成」黄圆白勾，中间空着（iOS 备忘录同款）。
  * 正文从上到下是日期小字、标题 22 粗、正文 17，全都走主题的字阶，不写死字号。
- * 键盘弹起时底部浮一条工具条，右边「完成」直接收键盘。
+ * 键盘弹起时正文区整体从下面收上去（imePadding），不另加键盘工具条。
  */
 @Composable
 fun EditorScreen(
@@ -93,6 +81,10 @@ fun EditorScreen(
     var title by remember(id) { mutableStateOf("") }
     var body by remember(id) { mutableStateOf("") }
     var createdAt by remember(id) { mutableStateOf(System.currentTimeMillis()) }
+    // 置顶和锁定是列表那边管的，编辑页只是原样带回去：
+    // 不带上就会在保存时把一条已置顶的笔记悄悄改回未置顶。
+    var pinned by remember(id) { mutableStateOf(false) }
+    var locked by remember(id) { mutableStateOf(false) }
     var loaded by remember(id) { mutableStateOf(false) }
     // 只有真编辑过才写库：否则打开旧笔记什么都没改，也会把「修改时间」刷成现在
     var dirty by remember(id) { mutableStateOf(false) }
@@ -101,6 +93,8 @@ fun EditorScreen(
     val snapTitle = rememberUpdatedState(title)
     val snapBody = rememberUpdatedState(body)
     val snapCreatedAt = rememberUpdatedState(createdAt)
+    val snapPinned = rememberUpdatedState(pinned)
+    val snapLocked = rememberUpdatedState(locked)
     val snapDirty = rememberUpdatedState(dirty)
     val snapLoaded = rememberUpdatedState(loaded)
 
@@ -125,6 +119,8 @@ fun EditorScreen(
                     preview = b.replace("\n", " ").trim().take(60),
                     createdAt = c,
                     updatedAt = now,
+                    pinned = snapPinned.value,
+                    locked = snapLocked.value,
                 ),
             )
         }
@@ -153,6 +149,8 @@ fun EditorScreen(
                     title = note.title
                     body = note.bodyPlain
                     createdAt = note.createdAt
+                    pinned = note.pinned
+                    locked = note.locked
                 }
             }
             loaded = true
@@ -166,7 +164,9 @@ fun EditorScreen(
         save()
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MochiDefaults.groupedBackground())) {
+    // imePadding：键盘弹起时正文区从下面收上去，光标不会被键盘盖住。
+    // 开了边到边之后窗口不会自己缩，不加这一句正文最后几行就藏在键盘后面。
+    Box(modifier = Modifier.fillMaxSize().background(MochiDefaults.groupedBackground()).imePadding()) {
         MochiCompactTitleScaffold(
             title = "",
             navigationIcon = {
@@ -260,7 +260,7 @@ fun EditorScreen(
 }
 
 /**
- * 顶栏右上角的「完成」：44 的黄色实心圆，黑勾。
+ * 顶栏右上角的「完成」：44 的黄色实心圆，白勾（iOS 26 备忘录这颗是黄底白勾）。
  * 手感全部来自 [MochiIconButton]——按下放大、光心跟手、松手阻尼回弹，
  * 不是自己贴一块底色再挂个 clickable。
  */
@@ -271,12 +271,12 @@ private fun DoneButton(onClick: () -> Unit) {
         remember(palette) {
             MochiButtonColors(
                 container = palette.yellow,
-                content = Color.Black,
+                content = Color.White,
                 outline = Color.Transparent,
                 pressedContainer = Color.Transparent,
                 glow = Color.White.copy(alpha = 0.35f),
                 disabledContainer = palette.yellow.copy(alpha = 0.4f),
-                disabledContent = Color.Black.copy(alpha = 0.3f),
+                disabledContent = Color.White.copy(alpha = 0.3f),
             )
         }
 
@@ -289,7 +289,7 @@ private fun DoneButton(onClick: () -> Unit) {
         MochiIonicon(
             name = "checkmark",
             size = 18.dp,
-            tint = Color.Black,
+            tint = Color.White,
             contentDescription = "完成",
         )
     }

@@ -13,11 +13,14 @@
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="33">
 
+        <!--
+            这里不写 windowSoftInputMode：开了边到边之后 adjustResize 不再让窗口缩，
+            键盘是盖在界面上的浮层，避让全部交给 Compose 的 WindowInsets（底栏、编辑页各自处理）。
+        -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

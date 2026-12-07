@@ -11,10 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +64,7 @@ import ui.feice.mochi.theme.MochiTheme
  * 文件夹里的备忘录列表（iOS 备忘录同款布局）：
  * 顶部小标题居中显示文件夹名，左上返回，列表是扁平的、按「今天 / 更早」分组，
  * 组里行与行之间画一条从文字左边起的细线，组最后一行不画。
- * 底部是搜索胶囊 + 黄色新建钮，跟文件夹页同一套。
+ * 底部是搜索胶囊 + 新建钮，跟文件夹页同一套。
  */
 @Composable
 fun NotesScreen(
@@ -81,7 +79,6 @@ fun NotesScreen(
 
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
 
     val visible =
         if (query.isBlank()) {
@@ -91,8 +88,11 @@ fun NotesScreen(
                 it.title.contains(query, true) || it.preview.contains(query, true)
             }
         }
-    val today = visible.filter { isToday(it.updatedAt) }
-    val earlier = visible.filterNot { isToday(it.updatedAt) }
+    // 置顶的单独一组放最上面（iOS 备忘录的「已置顶」），剩下的再按今天 / 更早分。
+    // partition 一趟分完，不写两遍 filter。
+    val (pinnedNotes, rest) = visible.partition { it.pinned }
+    val today = rest.filter { isToday(it.updatedAt) }
+    val earlier = rest.filterNot { isToday(it.updatedAt) }
 
     MochiToolbarScaffold(
         toolbar = {
@@ -140,7 +140,7 @@ fun NotesScreen(
                         } else {
                             MochiEmptyState(
                                 title = "还没有备忘录",
-                                message = "点右下角的黄钮，写第一条。",
+                                message = "点右下角的按钮，写第一条。",
                                 icon = {
                                     MochiIonicon(
                                         name = "create",
@@ -156,6 +156,25 @@ fun NotesScreen(
                 }
             }
 
+            if (pinnedNotes.isNotEmpty()) {
+                item { NoteGroupHeader("已置顶") }
+                itemsIndexed(pinnedNotes, key = { _, note -> note.id }) { index, note ->
+                    NoteRow(
+                        note = note,
+                        showSeparator = index != pinnedNotes.lastIndex,
+                        onClick = { onOpenNote(note.id) },
+                        onPin = {
+                            scope.launch {
+                                Graph.notes.upsert(note.copy(pinned = !note.pinned))
+                            }
+                        },
+                        onDelete = {
+                            scope.launch { Graph.notes.softDelete(note.id, System.currentTimeMillis()) }
+                        },
+                    )
+                }
+            }
+
             if (today.isNotEmpty()) {
                 item { NoteGroupHeader("今天") }
                 itemsIndexed(today, key = { _, note -> note.id }) { index, note ->
@@ -163,20 +182,6 @@ fun NotesScreen(
                         note = note,
                         showSeparator = index != today.lastIndex,
                         onClick = { onOpenNote(note.id) },
-                        onCopy = {
-                            val cm =
-                                context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                    as android.content.ClipboardManager
-                            cm.setPrimaryClip(
-                                android.content.ClipData.newPlainText(
-                                    "备忘录",
-                                    buildString {
-                                        if (note.title.isNotBlank()) appendLine(note.title)
-                                        append(note.bodyPlain)
-                                    },
-                                ),
-                            )
-                        },
                         onPin = {
                             scope.launch {
                                 Graph.notes.upsert(note.copy(pinned = !note.pinned))
@@ -196,20 +201,6 @@ fun NotesScreen(
                         note = note,
                         showSeparator = index != earlier.lastIndex,
                         onClick = { onOpenNote(note.id) },
-                        onCopy = {
-                            val cm =
-                                context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                    as android.content.ClipboardManager
-                            cm.setPrimaryClip(
-                                android.content.ClipData.newPlainText(
-                                    "备忘录",
-                                    buildString {
-                                        if (note.title.isNotBlank()) appendLine(note.title)
-                                        append(note.bodyPlain)
-                                    },
-                                ),
-                            )
-                        },
                         onPin = {
                             scope.launch {
                                 Graph.notes.upsert(note.copy(pinned = !note.pinned))
@@ -241,46 +232,45 @@ private fun NoteGroupHeader(text: String) {
 }
 
 /**
- * 一条备忘录：第一行标题 17 半粗，第二行「时间 + 预览」15 次要色。
+ * 一条备忘录：第一行标题 17 半粗（置顶的标题前带一枚图钉），第二行「时间 + 预览」15 次要色。
  * 组的最后一条不画分隔线，线从左边 16 起，和文字对齐。
+ * 长按出菜单：置顶 / 取消置顶、删除。
  */
 @Composable
 private fun NoteRow(
     note: NoteEntity,
     showSeparator: Boolean,
     onClick: () -> Unit,
-    onCopy: () -> Unit,
     onPin: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
+    // 菜单只有两项：置顶 / 删除。拷贝在正文里长按选字就能做，不单独占一项。
     val menuItems =
-        remember {
+        remember(note.pinned) {
             listOf(
-                MochiItem("拷贝", icon = { tint ->
-                    MochiIonicon("copy-outline", size = 20.dp, tint = tint, contentDescription = null)
-                }),
-                MochiItem("收藏", icon = { tint ->
-                    MochiIonicon("heart-outline", size = 20.dp, tint = tint, contentDescription = null)
-                }),
+                MochiItem(
+                    if (note.pinned) "取消置顶" else "置顶",
+                    icon = { tint ->
+                        MochiIonicon("pin", size = 20.dp, tint = tint, contentDescription = null)
+                    },
+                ),
                 MochiItem("删除", destructive = true, icon = { tint ->
                     MochiIonicon("trash-outline", size = 20.dp, tint = tint, contentDescription = null)
                 }),
             )
         }
 
+    // 形状和圆角都用组件默认（超椭圆 + 28），不自己压成 16 的小方角。
     MochiContextMenu(
         items = menuItems,
         onItemClick = { index ->
             when (index) {
-                0 -> onCopy()
-                1 -> onPin()
-                2 -> onDelete()
+                0 -> onPin()
+                1 -> onDelete()
             }
         },
-        shape = RoundedCornerShape(16.dp),
-        cornerRadius = 16.dp,
     ) {
         Column(
             modifier =
@@ -301,13 +291,25 @@ private fun NoteRow(
                         )
                     }.padding(vertical = 10.dp),
         ) {
-            Text(
-                text = note.title.ifBlank { "新建备忘录" },
-                style = styles.body.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (note.pinned) {
+                    MochiIonicon(
+                        name = "pin",
+                        size = 15.dp,
+                        tint = palette.secondaryLabel,
+                        contentDescription = "已置顶",
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = note.title.ifBlank { "新建备忘录" },
+                    style = styles.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Row(modifier = Modifier.padding(top = 2.dp)) {
                 Text(
                     text = formatStamp(note.updatedAt),
