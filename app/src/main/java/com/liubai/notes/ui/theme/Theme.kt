@@ -1,45 +1,14 @@
 package com.liubai.notes.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import ui.feice.mochi.ios.MochiIosTheme
 
-private val LightScheme = lightColorScheme(
-    primary = AccentYellow,
-    onPrimary = Color.Black,
-    background = Color.White,
-    onBackground = Color.Black,
-    surface = Color.White,
-    onSurface = Color.Black,
-    surfaceVariant = GroupedLight,
-    onSurfaceVariant = SecondaryGray,
-    error = DangerRed,
-    onError = Color.White,
-    outline = DividerLight
-)
-
-private val DarkScheme = darkColorScheme(
-    primary = AccentYellow,
-    onPrimary = Color.Black,
-    background = Color.Black,
-    onBackground = Color.White,
-    surface = Color.Black,
-    onSurface = Color.White,
-    surfaceVariant = GroupedDark,
-    onSurfaceVariant = SecondaryGray,
-    error = DangerRedDark,
-    onError = Color.White,
-    outline = DividerDark
-)
-
+/**
+ * 留白的主题入口。整套视觉来自 mochi-compose 的 iOS 26 皮肤：
+ * 语义色、字阶、材质、动效、触感全用它的默认值，不在这里覆盖任何一项。
+ * 品牌黄取 iOS 系统黄（LocalIosPalette 里的 yellow），只用在图标和两个圆钮上。
+ */
 @Composable
 fun LiubaiTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkScheme else LightScheme,
-        typography = LiubaiTypography,
-        content = content
-    )
+    MochiIosTheme(content = content)
 }

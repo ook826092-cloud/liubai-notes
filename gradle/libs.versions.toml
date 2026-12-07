@@ -5,6 +5,7 @@ ksp = "2.3.15"
 composeBom = "2026.12.00"
 room = "2.8.1"
 mochi = "0.3.0"
+kotlinxImmutable = "0.5.2"
 coreKtx = "1.17.0"
 activityCompose = "1.11.0"
 lifecycle = "2.9.3"
@@ -27,6 +28,9 @@ room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 
 mochi = { group = "io.github.feice11", name = "mochi-compose", version.ref = "mochi" }
+mochi-ios = { group = "io.github.feice11", name = "mochi-ios", version.ref = "mochi" }
+mochi-icons = { group = "io.github.feice11", name = "mochi-icons", version.ref = "mochi" }
+kotlinx-collections-immutable = { group = "org.jetbrains.kotlinx", name = "kotlinx-collections-immutable", version.ref = "kotlinxImmutable" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

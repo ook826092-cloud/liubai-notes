@@ -25,6 +25,9 @@ interface FolderDao {
     suspend fun delete(id: String)
 }
 
+/** 文件夹行尾的条数：每个文件夹里没被删的备忘录数量。 */
+data class FolderCount(val folderId: String, val count: Int)
+
 @Dao
 interface NoteDao {
 
@@ -46,11 +49,34 @@ interface NoteDao {
     @Query("SELECT COUNT(*) FROM notes WHERE folderId = :folderId AND deletedAt IS NULL")
     fun observeCount(folderId: String): Flow<Int>
 
+    @Query(
+        """
+        SELECT folderId AS folderId, COUNT(*) AS count FROM notes
+        WHERE deletedAt IS NULL AND folderId IS NOT NULL
+        GROUP BY folderId
+        """
+    )
+    fun observeCounts(): Flow<List<FolderCount>>
+
+    @Query("SELECT COUNT(*) FROM notes WHERE deletedAt IS NULL")
+    fun observeActiveTotal(): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(note: NoteEntity)
 
     @Query("UPDATE notes SET deletedAt = :ts, updatedAt = :ts WHERE id = :id")
     suspend fun softDelete(id: String, ts: Long)
+
+    /** 删文件夹时，里面的备忘录一起进最近删除。 */
+    @Query("UPDATE notes SET deletedAt = :ts, updatedAt = :ts WHERE folderId = :folderId AND deletedAt IS NULL")
+    suspend fun softDeleteByFolder(folderId: String, ts: Long)
+
+    /** 恢复时原文件夹没了，回落「我的备忘录」。 */
+    @Query("UPDATE notes SET folderId = :folderId WHERE id = :id")
+    suspend fun moveTo(id: String, folderId: String?)
+
+    @Query("DELETE FROM notes WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
+    suspend fun purgeExpired(cutoff: Long)
 
     @Query("UPDATE notes SET deletedAt = NULL, updatedAt = :ts WHERE id = :id")
     suspend fun restore(id: String, ts: Long)

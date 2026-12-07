@@ -65,7 +65,8 @@ private fun LiubaiRoot(deepLink: String?) {
     when (val top = stack.last()) {
         is Screen.Folders -> FoldersScreen(
             onOpenFolder = { push(Screen.Notes(it.id, it.name)) },
-            onOpenTrash = { push(Screen.Trash) }
+            onOpenTrash = { push(Screen.Trash) },
+            onNewNote = { push(Screen.Editor(noteId = null, folderId = null)) }
         )
 
         is Screen.Notes -> NotesScreen(
