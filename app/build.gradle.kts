@@ -14,7 +14,8 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.liubai.notes"
-    compileSdk = 37
+    // Compose 1.13 要求 37.1；老 DSL 只有字符串写法
+    compileSdkVersion("android-37.1")
 
     defaultConfig {
         applicationId = "com.liubai.notes"
