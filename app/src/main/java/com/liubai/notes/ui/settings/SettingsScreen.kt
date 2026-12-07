@@ -190,12 +190,6 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
 
         SmallTitle(
-            text = "关于",
-            textColor = palette.secondaryLabel,
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        )
-
-        SmallTitle(
             text = "导入导出",
             textColor = palette.secondaryLabel,
             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
