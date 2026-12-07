@@ -182,6 +182,7 @@ object BlockCodec {
      * spans 宽容处理：字段缺失（旧格式）读成空；单个区间范围不合法或字段类型不对，
      * 只丢这个区间，块和文字保留。样式丢了可以重加，文字丢了找不回来。
      */
+    @Suppress("LoopWithTooManyJumpStatements")
     private fun parseSpans(
         raw: Any?,
         textLength: Int,

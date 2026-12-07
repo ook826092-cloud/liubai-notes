@@ -114,6 +114,7 @@ object Transfer {
         }
 
     /** 按 manifest 恢复留白自己的导出包：文件夹、置顶、时间、附件都回来。 */
+    @Suppress("LoopWithTooManyJumpStatements")
     private suspend fun importManifest(
         context: Context,
         repo: Repository,

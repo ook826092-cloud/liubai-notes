@@ -35,6 +35,7 @@ object ZipIo {
      * 限额先按条目头预检，解压时再按实际写入字节数复检，条目头谎报大小也拦得住；
      * 超限时删掉正在写的半成品并抛 ZipLimitException，已解出的文件由调用方清理整个目录。
      */
+    @Suppress("LoopWithTooManyJumpStatements")
     fun extract(
         zipFile: File,
         destDir: File,

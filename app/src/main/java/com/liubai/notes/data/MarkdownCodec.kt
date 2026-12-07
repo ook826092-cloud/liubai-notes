@@ -14,6 +14,7 @@ package com.liubai.notes.data
  * 附件块写成 ![名字](liubai://attachment/<id>) 或 [名字](liubai://attachment/<id>)，
  * 导入时 id 必须在调用方给的映射表里才还原成附件块，否则整行原样保留，地址不丢。
  */
+@Suppress("LargeClass") // 编解码一体，拆开反而难维护
 object MarkdownCodec {
     private const val ATTACHMENT_SCHEME = "liubai://attachment/"
 
