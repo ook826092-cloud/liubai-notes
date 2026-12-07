@@ -3,7 +3,7 @@ description: 留白的整页模块。只放两件事：浏览器、Markdown 阅�
 publish_to: 'none'
 version: 0.1.0
 
-# 跟主工程对齐：Flutter 3.44.9 / Dart 3.12.1
+# 跟主工程对齐：Flutter 3.44.9 / Dart 3.12.1（开发文档 3.1，pin 死）。
 environment:
   sdk: ^3.12.0
   flutter: '>=3.44.9'
@@ -11,11 +11,23 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # 浏览器整页的 WebView 皮（开发文档 3.5 / 3.6）。底下还是系统 WebView。
+  flutter_inappwebview: ^6.0.0
+  # Flutter 侧唯一网络出口（开发文档 3.2）。不引 dio。
+  http: ^1.2.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # 桥的 IDL 生成工具（开发文档 3.5）。只在生成代码时用，不进 APK。
+  pigeon: ^22.7.0
 
 flutter:
   uses-material-design: false
+  # add-to-app module：原生工程在 settings.gradle 里 include 本目录的
+  # .android 工程，app 依赖 project(':flutter')。包名文档未定，
+  # 按 com.liubai.notes 的子包取 flutter_module。
+  module:
+    androidX: true
+    androidPackage: com.liubai.notes.flutter_module
