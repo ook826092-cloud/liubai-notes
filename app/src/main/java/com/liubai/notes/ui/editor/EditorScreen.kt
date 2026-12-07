@@ -563,7 +563,7 @@ fun EditorScreen(
             pendingExport = null
             if (uri != null && note != null) {
                 Graph.appScope.launch {
-                    val ok = Transfer.exportMarkdown(Graph.appContext, Graph.repo, note, uri)
+                    val ok = Transfer.exportMarkdown(Graph.appContext, note, uri)
                     withContext(Dispatchers.Main) {
                         Toast.makeText(context, if (ok) "导出好了" else "导出失败", Toast.LENGTH_SHORT).show()
                     }

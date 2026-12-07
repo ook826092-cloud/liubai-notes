@@ -33,6 +33,9 @@ exceptions:
     active: false
   TooGenericExceptionThrown:
     active: false
+  # 校验型函数（网址、zip 条目）逐项抛错是本职
+  ThrowsCount:
+    max: 4
 
 naming:
   active: true
@@ -77,6 +80,9 @@ style:
     maxLineLength: 140
   ReturnCount:
     active: false
+  # 解析器循环里 break/continue 是常规写法
+  LoopWithTooManyJumpStatements:
+    maxJumpCount: 3
   ForbiddenComment:
     active: false
   WildcardImport:

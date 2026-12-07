@@ -1,6 +1,5 @@
 package com.liubai.notes.data
 
-import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -21,7 +20,6 @@ object WebImport {
     private const val TIMEOUT_MS = 15_000
 
     suspend fun importUrl(
-        context: Context,
         repo: Repository,
         rawUrl: String,
         folderId: String,

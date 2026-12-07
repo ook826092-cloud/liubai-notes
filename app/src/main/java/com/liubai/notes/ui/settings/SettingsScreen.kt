@@ -155,7 +155,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         onClick = {
                             val url = urlInput.trim()
                             runTransfer {
-                                val result = WebImport.importUrl(context, Graph.repo, url, DEFAULT_FOLDER_ID)
+                                val result = WebImport.importUrl(Graph.repo, url, DEFAULT_FOLDER_ID)
                                 withContext(Dispatchers.Main) {
                                     showUrlDialog = false
                                     urlInput = ""

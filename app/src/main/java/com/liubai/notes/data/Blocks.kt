@@ -337,7 +337,7 @@ private class JsonParser(
 
                 c == '\\' -> {
                     if (pos >= src.length) return null
-                    when (val escaped = src[pos++]) {
+                    when (src[pos++]) {
                         '"' -> {
                             sb.append('"')
                         }

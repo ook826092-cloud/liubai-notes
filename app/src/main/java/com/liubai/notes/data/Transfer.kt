@@ -356,7 +356,6 @@ object Transfer {
     /** 单条导出 Markdown。附件写 liubai:// 链接，外部链接原样保留。 */
     suspend fun exportMarkdown(
         context: Context,
-        repo: Repository,
         note: NoteEntity,
         uri: Uri,
     ): Boolean =
