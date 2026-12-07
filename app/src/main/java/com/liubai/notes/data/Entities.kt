@@ -11,12 +11,12 @@ data class FolderEntity(
     val name: String,
     val parentId: String? = null,
     val sortOrder: Int = 0,
-    val createdAt: Long
+    val createdAt: Long,
 )
 
 @Entity(
     tableName = "notes",
-    indices = [Index("folderId"), Index("updatedAt"), Index("deletedAt")]
+    indices = [Index("folderId"), Index("updatedAt"), Index("deletedAt")],
 )
 data class NoteEntity(
     @PrimaryKey val id: String,
@@ -29,5 +29,5 @@ data class NoteEntity(
     val updatedAt: Long,
     val pinned: Boolean = false,
     val locked: Boolean = false,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
 )

@@ -21,15 +21,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,11 +47,11 @@ import com.liubai.notes.ui.formatDateLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarIconButton
-import ui.feice.mochi.basic.MochiIconButton
-import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiButtonColors
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.ios.LocalIosPalette
 import ui.feice.mochi.navigation.MochiCompactTitleScaffold
 import ui.feice.mochi.theme.MochiDefaults
@@ -71,9 +71,10 @@ fun EditorScreen(
     folderId: String?,
     onBack: () -> Unit,
 ) {
-    val id = remember(noteId) {
-        noteId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
-    }
+    val id =
+        remember(noteId) {
+            noteId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        }
     val freshNote = noteId.isNullOrBlank()
     // 兜底：从搜索页、深链进来的新建，folderId 可能是空。
     // 空着就等于挂在「不属于任何文件夹」下面，列表永远查不到，看起来就是没保存。
@@ -124,7 +125,7 @@ fun EditorScreen(
                     preview = b.replace("\n", " ").trim().take(60),
                     createdAt = c,
                     updatedAt = now,
-                )
+                ),
             )
         }
     }
@@ -210,10 +211,11 @@ fun EditorScreen(
                     dirty = true
                 },
                 modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
-                textStyle = styles.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = palette.label,
-                ),
+                textStyle =
+                    styles.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = palette.label,
+                    ),
                 cursorBrush = SolidColor(palette.yellow),
                 decorationBox = { inner ->
                     Box {
@@ -265,17 +267,18 @@ fun EditorScreen(
 @Composable
 private fun DoneButton(onClick: () -> Unit) {
     val palette = LocalIosPalette.current
-    val colors = remember(palette) {
-        MochiButtonColors(
-            container = palette.yellow,
-            content = Color.Black,
-            outline = Color.Transparent,
-            pressedContainer = Color.Transparent,
-            glow = Color.White.copy(alpha = 0.35f),
-            disabledContainer = palette.yellow.copy(alpha = 0.4f),
-            disabledContent = Color.Black.copy(alpha = 0.3f),
-        )
-    }
+    val colors =
+        remember(palette) {
+            MochiButtonColors(
+                container = palette.yellow,
+                content = Color.Black,
+                outline = Color.Transparent,
+                pressedContainer = Color.Transparent,
+                glow = Color.White.copy(alpha = 0.35f),
+                disabledContainer = palette.yellow.copy(alpha = 0.4f),
+                disabledContent = Color.Black.copy(alpha = 0.3f),
+            )
+        }
 
     MochiIconButton(
         onClick = onClick,

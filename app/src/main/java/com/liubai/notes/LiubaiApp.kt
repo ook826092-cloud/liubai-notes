@@ -9,7 +9,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class LiubaiApp : Application() {
-
     lateinit var scope: CoroutineScope
         private set
 
@@ -22,7 +21,6 @@ class LiubaiApp : Application() {
 
 /** 0.1 先手写单例，等模块多起来再换 DI。 */
 object Graph {
-
     lateinit var db: LiubaiDatabase
         private set
 
@@ -30,8 +28,10 @@ object Graph {
     val notes get() = db.noteDao()
 
     fun init(app: Application) {
-        db = Room.databaseBuilder(app, LiubaiDatabase::class.java, "liubai.db")
-            .build()
+        db =
+            Room
+                .databaseBuilder(app, LiubaiDatabase::class.java, "liubai.db")
+                .build()
         (app as LiubaiApp).scope.launch {
             if (folders.count() == 0) {
                 val now = System.currentTimeMillis()
@@ -40,8 +40,8 @@ object Graph {
                         id = "inbox",
                         name = "我的备忘录",
                         sortOrder = 0,
-                        createdAt = now
-                    )
+                        createdAt = now,
+                    ),
                 )
             }
         }

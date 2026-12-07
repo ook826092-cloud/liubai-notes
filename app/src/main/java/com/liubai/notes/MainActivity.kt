@@ -17,26 +17,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import kotlin.coroutines.cancellation.CancellationException
-import ui.feice.mochi.theme.MochiDefaults
 import com.liubai.notes.ui.editor.EditorScreen
 import com.liubai.notes.ui.home.FoldersScreen
 import com.liubai.notes.ui.notes.NotesScreen
 import com.liubai.notes.ui.notes.TrashScreen
 import com.liubai.notes.ui.theme.LiubaiTheme
+import ui.feice.mochi.theme.MochiDefaults
+import kotlin.coroutines.cancellation.CancellationException
 
 /** 新建笔记默认落这里：文件夹页进来新建、深链新建，都进「我的备忘录」。 */
 const val DEFAULT_FOLDER_ID = "inbox"
 
 sealed interface Screen {
     data object Folders : Screen
-    data class Notes(val folderId: String?, val folderName: String) : Screen
-    data class Editor(val noteId: String?, val folderId: String?) : Screen
+
+    data class Notes(
+        val folderId: String?,
+        val folderName: String,
+    ) : Screen
+
+    data class Editor(
+        val noteId: String?,
+        val folderId: String?,
+    ) : Screen
+
     data object Trash : Screen
 }
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -97,29 +105,37 @@ private fun LiubaiRoot(deepLink: String?) {
                     scaleY = 1f - 0.06f * p
                     translationX = 28.dp.toPx() * p
                 }
-            }
+            },
     ) {
         when (val top = stack.last()) {
-            is Screen.Folders -> FoldersScreen(
-                onOpenFolder = { push(Screen.Notes(it.id, it.name)) },
-                onOpenTrash = { push(Screen.Trash) },
-                onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) }
-            )
+            is Screen.Folders -> {
+                FoldersScreen(
+                    onOpenFolder = { push(Screen.Notes(it.id, it.name)) },
+                    onOpenTrash = { push(Screen.Trash) },
+                    onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) },
+                )
+            }
 
-            is Screen.Notes -> NotesScreen(
-                folderId = top.folderId,
-                title = top.folderName,
-                onBack = { pop() },
-                onOpenNote = { push(Screen.Editor(it, top.folderId)) }
-            )
+            is Screen.Notes -> {
+                NotesScreen(
+                    folderId = top.folderId,
+                    title = top.folderName,
+                    onBack = { pop() },
+                    onOpenNote = { push(Screen.Editor(it, top.folderId)) },
+                )
+            }
 
-            is Screen.Editor -> EditorScreen(
-                noteId = top.noteId,
-                folderId = top.folderId,
-                onBack = { pop() }
-            )
+            is Screen.Editor -> {
+                EditorScreen(
+                    noteId = top.noteId,
+                    folderId = top.folderId,
+                    onBack = { pop() },
+                )
+            }
 
-            is Screen.Trash -> TrashScreen(onBack = { pop() })
+            is Screen.Trash -> {
+                TrashScreen(onBack = { pop() })
+            }
         }
     }
 }

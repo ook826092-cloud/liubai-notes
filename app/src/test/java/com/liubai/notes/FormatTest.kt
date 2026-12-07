@@ -15,12 +15,19 @@ import java.util.Calendar
  * 时间格式是全 App 出现频率最高的一段文字，错了很难看，而且是纯函数，最该先测。
  */
 class FormatTest {
-
-    private fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
-        Calendar.getInstance().apply {
-            set(year, month - 1, day, hour, minute, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+    private fun at(
+        year: Int,
+        month: Int,
+        day: Int,
+        hour: Int,
+        minute: Int,
+    ): Long =
+        Calendar
+            .getInstance()
+            .apply {
+                set(year, month - 1, day, hour, minute, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
 
     @Test
     fun stamp_today_shows_time_only() {

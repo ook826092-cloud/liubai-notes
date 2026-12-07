@@ -59,19 +59,23 @@ fun BottomToolbar(
  * 颜色必须显式传，不能靠默认值——默认值取的是 Material 主题的 primary，是安卓蓝。
  */
 @Composable
-private fun NewNoteButton(onClick: () -> Unit, description: String) {
+private fun NewNoteButton(
+    onClick: () -> Unit,
+    description: String,
+) {
     val palette = LocalIosPalette.current
-    val colors = remember(palette) {
-        MochiButtonColors(
-            container = palette.yellow,
-            content = Color.Black,
-            outline = Color.Transparent,
-            pressedContainer = Color.Transparent,
-            glow = Color.White.copy(alpha = 0.35f),
-            disabledContainer = palette.yellow.copy(alpha = 0.4f),
-            disabledContent = Color.Black.copy(alpha = 0.3f),
-        )
-    }
+    val colors =
+        remember(palette) {
+            MochiButtonColors(
+                container = palette.yellow,
+                content = Color.Black,
+                outline = Color.Transparent,
+                pressedContainer = Color.Transparent,
+                glow = Color.White.copy(alpha = 0.35f),
+                disabledContainer = palette.yellow.copy(alpha = 0.4f),
+                disabledContent = Color.Black.copy(alpha = 0.3f),
+            )
+        }
 
     MochiIconButton(
         onClick = onClick,

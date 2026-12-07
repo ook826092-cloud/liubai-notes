@@ -1,7 +1,6 @@
 package com.liubai.notes.ui.notes
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,10 +23,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,29 +38,29 @@ import com.liubai.notes.ui.formatDeletedAt
 import com.liubai.notes.ui.formatNoteCount
 import com.liubai.notes.ui.formatStamp
 import com.liubai.notes.ui.isToday
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
-import ui.feice.mochi.basic.MochiBarIconButton
-import ui.feice.mochi.basic.MochiContextMenu
-import ui.feice.mochi.basic.MochiDialogActionRole
-import ui.feice.mochi.basic.MochiDialogAction
-import ui.feice.mochi.basic.MochiDialog
-import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiContextMenu
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiToolbarScaffold
-import ui.feice.mochi.icons.MochiIonicon
-import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.ios.LocalIosPalette
-import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
-import kotlinx.collections.immutable.toImmutableList
 
 /**
  * 文件夹里的备忘录列表（iOS 备忘录同款布局）：
@@ -83,13 +83,14 @@ fun NotesScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    val visible = if (query.isBlank()) {
-        notes
-    } else {
-        notes.filter {
-            it.title.contains(query, true) || it.preview.contains(query, true)
+    val visible =
+        if (query.isBlank()) {
+            notes
+        } else {
+            notes.filter {
+                it.title.contains(query, true) || it.preview.contains(query, true)
+            }
         }
-    }
     val today = visible.filter { isToday(it.updatedAt) }
     val earlier = visible.filterNot { isToday(it.updatedAt) }
 
@@ -163,8 +164,9 @@ fun NotesScreen(
                         showSeparator = index != today.lastIndex,
                         onClick = { onOpenNote(note.id) },
                         onCopy = {
-                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                as android.content.ClipboardManager
+                            val cm =
+                                context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                    as android.content.ClipboardManager
                             cm.setPrimaryClip(
                                 android.content.ClipData.newPlainText(
                                     "备忘录",
@@ -172,7 +174,7 @@ fun NotesScreen(
                                         if (note.title.isNotBlank()) appendLine(note.title)
                                         append(note.bodyPlain)
                                     },
-                                )
+                                ),
                             )
                         },
                         onPin = {
@@ -195,8 +197,9 @@ fun NotesScreen(
                         showSeparator = index != earlier.lastIndex,
                         onClick = { onOpenNote(note.id) },
                         onCopy = {
-                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                as android.content.ClipboardManager
+                            val cm =
+                                context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                    as android.content.ClipboardManager
                             cm.setPrimaryClip(
                                 android.content.ClipData.newPlainText(
                                     "备忘录",
@@ -204,7 +207,7 @@ fun NotesScreen(
                                         if (note.title.isNotBlank()) appendLine(note.title)
                                         append(note.bodyPlain)
                                     },
-                                )
+                                ),
                             )
                         },
                         onPin = {
@@ -252,19 +255,20 @@ private fun NoteRow(
 ) {
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
-    val menuItems = remember {
-        listOf(
-            MochiItem("拷贝", icon = { tint ->
-                MochiIonicon("copy-outline", size = 20.dp, tint = tint, contentDescription = null)
-            }),
-            MochiItem("收藏", icon = { tint ->
-                MochiIonicon("heart-outline", size = 20.dp, tint = tint, contentDescription = null)
-            }),
-            MochiItem("删除", destructive = true, icon = { tint ->
-                MochiIonicon("trash-outline", size = 20.dp, tint = tint, contentDescription = null)
-            }),
-        )
-    }
+    val menuItems =
+        remember {
+            listOf(
+                MochiItem("拷贝", icon = { tint ->
+                    MochiIonicon("copy-outline", size = 20.dp, tint = tint, contentDescription = null)
+                }),
+                MochiItem("收藏", icon = { tint ->
+                    MochiIonicon("heart-outline", size = 20.dp, tint = tint, contentDescription = null)
+                }),
+                MochiItem("删除", destructive = true, icon = { tint ->
+                    MochiIonicon("trash-outline", size = 20.dp, tint = tint, contentDescription = null)
+                }),
+            )
+        }
 
     MochiContextMenu(
         items = menuItems,
@@ -278,52 +282,51 @@ private fun NoteRow(
         shape = RoundedCornerShape(16.dp),
         cornerRadius = 16.dp,
     ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .drawBehind {
-                if (!showSeparator) return@drawBehind
-                val stroke = 0.5.dp.toPx()
-                drawLine(
-                    color = palette.separator,
-                    start = Offset(0f, size.height - stroke / 2f),
-                    end = Offset(size.width, size.height - stroke / 2f),
-                    strokeWidth = stroke,
-                )
-            }
-            .padding(vertical = 10.dp),
-    ) {
-        Text(
-            text = note.title.ifBlank { "新建备忘录" },
-            style = styles.body.copy(fontWeight = FontWeight.SemiBold),
-            color = palette.label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(modifier = Modifier.padding(top = 2.dp)) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick,
+                    ).drawBehind {
+                        if (!showSeparator) return@drawBehind
+                        val stroke = 0.5.dp.toPx()
+                        drawLine(
+                            color = palette.separator,
+                            start = Offset(0f, size.height - stroke / 2f),
+                            end = Offset(size.width, size.height - stroke / 2f),
+                            strokeWidth = stroke,
+                        )
+                    }.padding(vertical = 10.dp),
+        ) {
             Text(
-                text = formatStamp(note.updatedAt),
-                style = styles.subhead,
-                color = palette.secondaryLabel,
+                text = note.title.ifBlank { "新建备忘录" },
+                style = styles.body.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.label,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (note.preview.isNotBlank()) {
+            Row(modifier = Modifier.padding(top = 2.dp)) {
                 Text(
-                    text = "  " + note.preview.replace("\n", " "),
+                    text = formatStamp(note.updatedAt),
                     style = styles.subhead,
                     color = palette.secondaryLabel,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
+                if (note.preview.isNotBlank()) {
+                    Text(
+                        text = "  " + note.preview.replace("\n", " "),
+                        style = styles.subhead,
+                        color = palette.secondaryLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
-    }
     }
 }
 
@@ -340,9 +343,10 @@ fun TrashScreen(onBack: () -> Unit) {
     val styles = MochiTheme.textStyles
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MochiDefaults.groupedBackground()),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(MochiDefaults.groupedBackground()),
     ) {
         MochiLazyCompactTitleScaffold(
             title = "最近删除",
@@ -412,17 +416,17 @@ fun TrashScreen(onBack: () -> Unit) {
                                         style = styles.body,
                                         color = palette.yellow,
                                         maxLines = 1,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                            ) {
-                                                scope.launch {
-                                                    Graph.notes.restore(note.id, System.currentTimeMillis())
-                                                }
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier =
+                                            Modifier
+                                                .clip(CircleShape)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                ) {
+                                                    scope.launch {
+                                                        Graph.notes.restore(note.id, System.currentTimeMillis())
+                                                    }
+                                                }.padding(horizontal = 12.dp, vertical = 8.dp),
                                     )
                                 },
                             )
@@ -440,17 +444,18 @@ fun TrashScreen(onBack: () -> Unit) {
             onDismissRequest = { showClearAll = false },
             title = "清空最近删除？",
             message = "这里所有备忘录会被永久删除，不能恢复。",
-            actions = listOf(
-                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { showClearAll = false }),
-                MochiDialogAction(
-                    label = "删除",
-                    role = MochiDialogActionRole.Destructive,
-                    onClick = {
-                        showClearAll = false
-                        scope.launch { Graph.notes.purgeExpired(Long.MAX_VALUE) }
-                    },
-                ),
-            ).toImmutableList(),
+            actions =
+                listOf(
+                    MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { showClearAll = false }),
+                    MochiDialogAction(
+                        label = "删除",
+                        role = MochiDialogActionRole.Destructive,
+                        onClick = {
+                            showClearAll = false
+                            scope.launch { Graph.notes.purgeExpired(Long.MAX_VALUE) }
+                        },
+                    ),
+                ).toImmutableList(),
         )
     }
 }

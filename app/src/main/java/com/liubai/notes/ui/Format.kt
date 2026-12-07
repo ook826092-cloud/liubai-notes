@@ -17,12 +17,17 @@ fun formatStamp(millis: Long): String {
     val then = Calendar.getInstance().apply { timeInMillis = millis }
     return when {
         now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
-            now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR) ->
+            now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR) -> {
             timeFormat.format(Date(millis))
+        }
 
-        now.get(Calendar.YEAR) == then.get(Calendar.YEAR) -> monthDayFormat.format(Date(millis))
+        now.get(Calendar.YEAR) == then.get(Calendar.YEAR) -> {
+            monthDayFormat.format(Date(millis))
+        }
 
-        else -> fullFormat.format(Date(millis))
+        else -> {
+            fullFormat.format(Date(millis))
+        }
     }
 }
 

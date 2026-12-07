@@ -37,25 +37,25 @@ import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
-import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiDialogTextField
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiToolbarScaffold
-import ui.feice.mochi.icons.MochiIonicon
-import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.ios.LocalIosPalette
-import ui.feice.mochi.navigation.MochiCompactTitleScaffold
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.list.mochiReorderable
 import ui.feice.mochi.list.rememberMochiReorderState
+import ui.feice.mochi.navigation.MochiCompactTitleScaffold
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
 import java.util.UUID
@@ -89,15 +89,16 @@ fun FoldersScreen(
 
     // 拖动排序：松手时把顺序写回库
     val currentFolders by rememberUpdatedState(folders)
-    val reorder = rememberMochiReorderState { from, to ->
-        val list = currentFolders.toMutableList()
-        if (from !in list.indices || to !in list.indices) return@rememberMochiReorderState
-        val moved = list.removeAt(from)
-        list.add(to, moved)
-        scope.launch {
-            list.forEachIndexed { index, folder -> Graph.folders.upsert(folder.copy(sortOrder = index)) }
+    val reorder =
+        rememberMochiReorderState { from, to ->
+            val list = currentFolders.toMutableList()
+            if (from !in list.indices || to !in list.indices) return@rememberMochiReorderState
+            val moved = list.removeAt(from)
+            list.add(to, moved)
+            scope.launch {
+                list.forEachIndexed { index, folder -> Graph.folders.upsert(folder.copy(sortOrder = index)) }
+            }
         }
-    }
 
     MochiToolbarScaffold(
         toolbar = {
@@ -164,12 +165,16 @@ fun FoldersScreen(
                     },
                     action = {
                         MochiButton(
-                            onClick = { newName = ""; showNewFolder = true },
+                            onClick = {
+                                newName = ""
+                                showNewFolder = true
+                            },
                             // 不传 colors 取的是 tint（系统蓝），和整套黄色动作色对不上
-                            colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled).copy(
-                                container = palette.yellow,
-                                content = Color.Black,
-                            ),
+                            colors =
+                                MochiButtonDefaults.colors(MochiButtonStyle.Filled).copy(
+                                    container = palette.yellow,
+                                    content = Color.Black,
+                                ),
                         ) {
                             Text("新建文件夹")
                         }
@@ -180,9 +185,10 @@ fun FoldersScreen(
 
             if (query.isNotBlank() && visible.isEmpty()) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
                     Text(
@@ -205,7 +211,10 @@ fun FoldersScreen(
                                 reorderState = reorder,
                                 canDelete = folder.id != "inbox",
                                 onDelete = { pendingDelete = folder },
-                                onRename = { renaming = folder; renameText = folder.name },
+                                onRename = {
+                                    renaming = folder
+                                    renameText = folder.name
+                                },
                             )
                         } else {
                             MochiListRow(
@@ -255,30 +264,31 @@ fun FoldersScreen(
             visible = true,
             onDismissRequest = { showNewFolder = false },
             title = "新建文件夹",
-            actions = listOf(
-                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { showNewFolder = false }),
-                MochiDialogAction(
-                    label = "存储",
-                    role = MochiDialogActionRole.Primary,
-                    enabled = newName.isNotBlank(),
-                    onClick = {
-                        val name = newName.trim()
-                        if (name.isNotEmpty()) {
-                            scope.launch {
-                                Graph.folders.upsert(
-                                    FolderEntity(
-                                        id = UUID.randomUUID().toString(),
-                                        name = name,
-                                        sortOrder = folders.size,
-                                        createdAt = System.currentTimeMillis(),
+            actions =
+                listOf(
+                    MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { showNewFolder = false }),
+                    MochiDialogAction(
+                        label = "存储",
+                        role = MochiDialogActionRole.Primary,
+                        enabled = newName.isNotBlank(),
+                        onClick = {
+                            val name = newName.trim()
+                            if (name.isNotEmpty()) {
+                                scope.launch {
+                                    Graph.folders.upsert(
+                                        FolderEntity(
+                                            id = UUID.randomUUID().toString(),
+                                            name = name,
+                                            sortOrder = folders.size,
+                                            createdAt = System.currentTimeMillis(),
+                                        ),
                                     )
-                                )
+                                }
                             }
-                        }
-                        showNewFolder = false
-                    },
-                ),
-            ).toImmutableList(),
+                            showNewFolder = false
+                        },
+                    ),
+                ).toImmutableList(),
         ) {
             MochiDialogTextField(
                 value = newName,
@@ -294,21 +304,22 @@ fun FoldersScreen(
             visible = true,
             onDismissRequest = { renaming = null },
             title = "重新命名",
-            actions = listOf(
-                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { renaming = null }),
-                MochiDialogAction(
-                    label = "存储",
-                    role = MochiDialogActionRole.Primary,
-                    enabled = renameText.isNotBlank(),
-                    onClick = {
-                        val name = renameText.trim()
-                        if (name.isNotEmpty()) {
-                            scope.launch { Graph.folders.upsert(folder.copy(name = name)) }
-                        }
-                        renaming = null
-                    },
-                ),
-            ).toImmutableList(),
+            actions =
+                listOf(
+                    MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { renaming = null }),
+                    MochiDialogAction(
+                        label = "存储",
+                        role = MochiDialogActionRole.Primary,
+                        enabled = renameText.isNotBlank(),
+                        onClick = {
+                            val name = renameText.trim()
+                            if (name.isNotEmpty()) {
+                                scope.launch { Graph.folders.upsert(folder.copy(name = name)) }
+                            }
+                            renaming = null
+                        },
+                    ),
+                ).toImmutableList(),
         ) {
             MochiDialogTextField(
                 value = renameText,
@@ -325,21 +336,22 @@ fun FoldersScreen(
             onDismissRequest = { pendingDelete = null },
             title = "删除这个文件夹？",
             message = "文件夹里的备忘录会移到最近删除。",
-            actions = listOf(
-                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { pendingDelete = null }),
-                MochiDialogAction(
-                    label = "删除",
-                    role = MochiDialogActionRole.Destructive,
-                    onClick = {
-                        pendingDelete = null
-                        scope.launch {
-                            val now = System.currentTimeMillis()
-                            Graph.notes.softDeleteByFolder(folder.id, now)
-                            Graph.folders.delete(folder.id)
-                        }
-                    },
-                ),
-            ).toImmutableList(),
+            actions =
+                listOf(
+                    MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { pendingDelete = null }),
+                    MochiDialogAction(
+                        label = "删除",
+                        role = MochiDialogActionRole.Destructive,
+                        onClick = {
+                            pendingDelete = null
+                            scope.launch {
+                                val now = System.currentTimeMillis()
+                                Graph.notes.softDeleteByFolder(folder.id, now)
+                                Graph.folders.delete(folder.id)
+                            }
+                        },
+                    ),
+                ).toImmutableList(),
         )
     }
 }
@@ -362,38 +374,39 @@ private fun FolderEditRow(
     val styles = MochiTheme.textStyles
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = MochiListDefaults.RowMinHeight)
-            .mochiReorderable(
-                state = reorderState,
-                key = folder.id,
-                index = index,
-                liftedColor = MochiDefaults.groupedContainer(),
-            )
-            .padding(horizontal = MochiListDefaults.RowPadding)
-            .drawBehind {
-                val stroke = 0.5.dp.toPx()
-                drawLine(
-                    color = palette.separator,
-                    start = Offset(0f, size.height - stroke / 2f),
-                    end = Offset(size.width, size.height - stroke / 2f),
-                    strokeWidth = stroke,
-                )
-            },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = MochiListDefaults.RowMinHeight)
+                .mochiReorderable(
+                    state = reorderState,
+                    key = folder.id,
+                    index = index,
+                    liftedColor = MochiDefaults.groupedContainer(),
+                ).padding(horizontal = MochiListDefaults.RowPadding)
+                .drawBehind {
+                    val stroke = 0.5.dp.toPx()
+                    drawLine(
+                        color = palette.separator,
+                        start = Offset(0f, size.height - stroke / 2f),
+                        end = Offset(size.width, size.height - stroke / 2f),
+                        strokeWidth = stroke,
+                    )
+                },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(if (canDelete) palette.red else palette.red.copy(alpha = 0.35f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = canDelete,
-                    onClick = onDelete,
-                ),
+            modifier =
+                Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (canDelete) palette.red else palette.red.copy(alpha = 0.35f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = canDelete,
+                        onClick = onDelete,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             MochiIonicon(
@@ -418,13 +431,14 @@ private fun FolderEditRow(
             color = palette.label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onRename,
-                ),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onRename,
+                    ),
         )
         if (count > 0) {
             Text(

@@ -1,0 +1,17 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+max_line_length = 140
+
+# Compose 的组件函数按官方约定大写开头（FolderEditRow、DoneButton），
+# ktlint 的标准命名规则不认这套。命名交给 Detekt 的 FunctionNaming，
+# 那条规则配置了 ignoreAnnotated = ['Composable']，认得出组件函数。
+ktlint_standard_function-naming = disabled
