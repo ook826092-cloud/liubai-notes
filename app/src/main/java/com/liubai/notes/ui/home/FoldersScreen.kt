@@ -32,7 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liubai.notes.Graph
 import com.liubai.notes.data.FolderEntity
 import com.liubai.notes.ui.components.BottomToolbar
-import kotlinx.collections.immutable.persistentListOf
+import androidx.compose.runtime.external.kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem

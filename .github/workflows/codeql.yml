@@ -1,0 +1,55 @@
+name: 代码扫描
+
+# GitHub 自家的语义分析，不是文本规则：它建语法树、追数据流，
+# 能把「这个值从哪来、经过哪几个函数、在哪一行可能为空」整条路径画出来。
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    # 每周一凌晨两点，兜住依赖和规则库更新带来的新问题
+    - cron: '0 18 * * 0'
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: CodeQL 分析
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+
+      - name: 装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: 初始化分析库
+        uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin
+          build-mode: manual
+
+      - name: 装 Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.9.3
+
+      - name: 编译（给分析器喂真实编译参数）
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: 分析并上报
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:java-kotlin"

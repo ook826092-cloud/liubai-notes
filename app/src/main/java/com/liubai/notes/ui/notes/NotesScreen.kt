@@ -60,6 +60,7 @@ import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
+import androidx.compose.runtime.external.kotlinx.collections.immutable.persistentListOf
 
 /**
  * 文件夹里的备忘录列表（iOS 备忘录同款布局）：
