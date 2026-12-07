@@ -43,6 +43,9 @@ jobs:
       - name: 单元测试
         run: gradle :app:testReleaseUnitTest --no-daemon --stacktrace
 
+      - name: 静态检查（Detekt）
+        run: gradle :app:detekt --no-daemon --stacktrace
+
       - name: 静态检查（Android Lint）
         run: gradle :app:lintRelease --no-daemon --stacktrace
 
@@ -54,6 +57,14 @@ jobs:
           path: |
             app/build/reports/tests/
             app/build/test-results/
+          if-no-files-found: ignore
+
+      - name: 留档 Detekt 报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: detekt-report
+          path: app/build/reports/detekt/
           if-no-files-found: ignore
 
       - name: 留档检查报告

@@ -2,6 +2,7 @@
 agp = "9.5.3"
 kotlin = "2.4.21"
 ksp = "2.3.15"
+detekt = "1.23.8"
 composeBom = "2026.12.00"
 room = "2.8.1"
 mochi = "0.3.0"
@@ -42,6 +43,7 @@ androidx-test-core = { group = "androidx.test", name = "core", version.ref = "an
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 
 [plugins]
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

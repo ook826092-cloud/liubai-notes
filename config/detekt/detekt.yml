@@ -1,0 +1,90 @@
+build:
+  # 有问题就算失败，不做"只报告不拦"的摆设
+  maxIssues: 0
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+processors:
+  active: true
+
+console-reports:
+  active: true
+
+complexity:
+  active: false
+
+coroutines:
+  active: true
+  GlobalCoroutineUsage:
+    active: true
+  InjectDispatcher:
+    active: true
+
+empty-blocks:
+  active: true
+
+exceptions:
+  active: true
+  SwallowedException:
+    active: true
+  TooGenericExceptionCaught:
+    active: false
+  TooGenericExceptionThrown:
+    active: false
+
+naming:
+  active: true
+  # Compose 的组件函数本来就大写开头，常规规则会全红
+  FunctionNaming:
+    active: true
+    ignoreAnnotated:
+      - 'Composable'
+  # 一个文件里放多个 Composable 是常态
+  MatchingDeclarationName:
+    active: false
+  TopLevelPropertyNaming:
+    active: true
+    constantPattern: '[A-Z][_A-Z0-9]*'
+    propertyPattern: '[A-Za-z][_A-Za-z0-9]*'
+    privatePropertyPattern: '(_)?[A-Za-z][_A-Za-z0-9]*'
+
+potential-bugs:
+  active: true
+  UnsafeCallOnNullableType:
+    active: true
+  UnsafeCast:
+    active: true
+  UnreachableCode:
+    active: true
+  LateinitUsage:
+    active: false
+
+style:
+  active: true
+  UnusedPrivateMember:
+    active: true
+    # Preview 函数没人调用是天经地义的
+    ignoreAnnotated:
+      - 'Preview'
+  UnusedPrivateProperty:
+    active: true
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: true
+    maxLineLength: 140
+  ReturnCount:
+    active: false
+  ForbiddenComment:
+    active: false
+  WildcardImport:
+    active: true
+  UnnecessaryAbstractClass:
+    active: false
+  DataClassContainsFunctions:
+    active: false
+  # 中文注释里出现 TODO 不算没做完
+  ForbiddenMethodCall:
+    active: false
