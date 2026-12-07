@@ -104,7 +104,6 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.foundation)
-    implementation(libs.compose.material3)
 
     implementation(libs.mochi)
     implementation(libs.mochi.ios)

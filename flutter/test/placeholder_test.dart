@@ -1,4 +1,6 @@
 import 'package:flutter/cupertino.dart';
+// 只引用 Scaffold 这一个符号，用来断言它不存在，不引入 Material 样式
+import 'package:flutter/material.dart' show Scaffold;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liubai_flutter/liubai_flutter.dart';
 

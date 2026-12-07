@@ -53,6 +53,12 @@ jobs:
             fail=1
           fi
 
+          # 4. 构建文件也要扫——源码干净不代表依赖干净
+          if grep -n "libs\.compose\.material" app/build.gradle.kts ; then
+            echo "::error::构建文件里还挂着 Material 依赖。源码扫不到 gradle 文件，但依赖在就能 import"
+            fail=1
+          fi
+
           exit $fail
 
       - name: 下载 ktlint
@@ -70,7 +76,10 @@ jobs:
         run: gradle :app:compileReleaseKotlin --no-daemon --stacktrace
 
       - name: 单元测试
-        run: gradle :app:testReleaseUnitTest --no-daemon --stacktrace
+        run: |
+          # AGP 9.5 的任务命名和旧版不同，先打出实际存在的 test 任务，失败时能直接定位
+          gradle :app:tasks --all --no-daemon --console=plain | grep -iE "^test" || true
+          gradle :app:test --no-daemon --stacktrace
 
       - name: 静态检查（Detekt）
         run: gradle :app:detekt --no-daemon --stacktrace
