@@ -17,6 +17,9 @@ import com.liubai.notes.ui.notes.NotesScreen
 import com.liubai.notes.ui.notes.TrashScreen
 import com.liubai.notes.ui.theme.LiubaiTheme
 
+/** 新建笔记默认落这里：文件夹页进来新建、深链新建，都进「我的备忘录」。 */
+const val DEFAULT_FOLDER_ID = "inbox"
+
 sealed interface Screen {
     data object Folders : Screen
     data class Notes(val folderId: String?, val folderName: String) : Screen
@@ -54,7 +57,7 @@ private fun LiubaiRoot(deepLink: String?) {
     LaunchedEffect(deepLink) {
         when {
             deepLink == null -> Unit
-            deepLink.endsWith("new") -> push(Screen.Editor(noteId = null, folderId = null))
+            deepLink.endsWith("new") -> push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID))
             deepLink.endsWith("search") -> push(Screen.Notes(folderId = null, folderName = "搜索"))
             deepLink.endsWith("trash") -> push(Screen.Trash)
         }
@@ -66,7 +69,7 @@ private fun LiubaiRoot(deepLink: String?) {
         is Screen.Folders -> FoldersScreen(
             onOpenFolder = { push(Screen.Notes(it.id, it.name)) },
             onOpenTrash = { push(Screen.Trash) },
-            onNewNote = { push(Screen.Editor(noteId = null, folderId = null)) }
+            onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) }
         )
 
         is Screen.Notes -> NotesScreen(

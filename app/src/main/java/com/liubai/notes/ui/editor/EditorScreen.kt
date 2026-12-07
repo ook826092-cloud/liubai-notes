@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -43,7 +45,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.icons.MochiIonicon
-import ui.feice.mochi.basic.MochiKeyboardToolbar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.ios.LocalIosPalette
 import ui.feice.mochi.navigation.MochiCompactTitleScaffold
@@ -84,10 +85,21 @@ fun EditorScreen(
     // 只有真编辑过才写库：否则打开旧笔记什么都没改，也会把「修改时间」刷成现在
     var dirty by remember(id) { mutableStateOf(false) }
 
+    // onDispose 是最晚的一次机会，那时读普通变量拿到的是旧快照，所以统一走 updatedState
+    val snapTitle = rememberUpdatedState(title)
+    val snapBody = rememberUpdatedState(body)
+    val snapCreatedAt = rememberUpdatedState(createdAt)
+    val snapDirty = rememberUpdatedState(dirty)
+    val snapLoaded = rememberUpdatedState(loaded)
+
     fun save() {
-        val t = title
-        val b = body
-        val c = createdAt
+        // 没读到库里的内容就存，会把原来那条覆盖成空
+        if (!snapLoaded.value) return
+        // 一个字没动就不写，免得白刷修改时间
+        if (!snapDirty.value) return
+        val t = snapTitle.value
+        val b = snapBody.value
+        val c = snapCreatedAt.value
         // 新建的空白笔记不落库，免得列表里多一条空壳
         if (freshNote && t.isBlank() && b.isBlank()) return
         val now = System.currentTimeMillis()
@@ -104,6 +116,11 @@ fun EditorScreen(
                 )
             )
         }
+    }
+
+    // 系统返回手势、上滑杀进程，都走这里，不经过顶栏按钮
+    DisposableEffect(id) {
+        onDispose { save() }
     }
 
     LaunchedEffect(id) {
@@ -215,12 +232,6 @@ fun EditorScreen(
 
             Spacer(Modifier.height(60.dp))
         }
-
-        // 键盘上方那条：iOS 26 只浮按钮、不铺底，右边「完成」收键盘
-        MochiKeyboardToolbar(
-            onDone = { focus.clearFocus() },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
     }
 }
 
