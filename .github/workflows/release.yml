@@ -45,8 +45,13 @@ jobs:
       - name: 改成交付名
         id: apk
         run: |
-          VERSION="${GITHUB_REF_NAME:-0.1.0}"
-          VERSION="${VERSION#v}"
+          # tag 触发用版本号；手动触发时 GITHUB_REF_NAME 是分支名，带斜杠会把路径搞坏
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(date -u +%Y%m%d)-${GITHUB_SHA:0:7}"
+          fi
+          VERSION="${VERSION//\//-}"
           # GitHub 会把资产名里的中文剥掉，仓库里先用 ASCII，发给人的时候再叫「留白」
           OUT="Liubai-${VERSION}.apk"
           APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
