@@ -19,6 +19,8 @@ dependencyResolutionManagement {
         mavenCentral()
         // rikkahub fork 的 requery sqlite-android 只发在 JitPack：带 FTS5，搜索要用
         maven("https://jitpack.io")
+        // Flutter engine 构件（io.flutter:*）
+        maven("https://storage.googleapis.com/download.flutter.io")
     }
 }
 

@@ -85,7 +85,7 @@ class MarkdownBlockView extends StatelessWidget {
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.only(left: 12),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             border: Border(
               left: BorderSide(
                 color: LiubaiColors.faintText(brightness),
@@ -132,7 +132,7 @@ class MarkdownBlockView extends StatelessWidget {
           width: double.infinity,
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(12),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: LiubaiColors.grouped(brightness),
             borderRadius: BorderRadius.circular(LiubaiRadius.button),
           ),
@@ -190,7 +190,7 @@ class MarkdownBlockView extends StatelessWidget {
       marker = Container(
         width: 22,
         height: 22,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: item.checked! ? LiubaiColors.accent : null,
           border: Border.all(
@@ -370,7 +370,7 @@ class _CodeBlock extends StatelessWidget {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: LiubaiColors.grouped(brightness),
         borderRadius: BorderRadius.circular(LiubaiRadius.button),
       ),
@@ -556,7 +556,7 @@ class _TableBlock extends StatelessWidget {
       return Container(
         constraints: const BoxConstraints(minWidth: 72, maxWidth: 260),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
               color: LiubaiColors.separator(brightness),
@@ -590,7 +590,7 @@ class _TableBlock extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border.all(
           color: LiubaiColors.separator(brightness),
           width: 0.5,
@@ -603,7 +603,7 @@ class _TableBlock extends StatelessWidget {
           defaultColumnWidth: const IntrinsicColumnWidth(),
           children: <TableRow>[
             TableRow(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: LiubaiColors.grouped(brightness),
               ),
               children: row(block.tableHeaders, header: true),
@@ -659,7 +659,7 @@ class MarkdownImage extends StatelessWidget {
       child: Container(
         width: double.infinity,
         height: 120,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: LiubaiColors.grouped(brightness),
           borderRadius: BorderRadius.circular(LiubaiRadius.button),
         ),
