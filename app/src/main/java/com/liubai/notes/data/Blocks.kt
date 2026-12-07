@@ -107,11 +107,26 @@ object BlockCodec {
         val sb = StringBuilder()
         text.forEach { c ->
             when (c) {
-                '"' -> sb.append("\\\"")
-                '\\' -> sb.append("\\\\")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
+                '"' -> {
+                    sb.append("\\\"")
+                }
+
+                '\\' -> {
+                    sb.append("\\\\")
+                }
+
+                '\n' -> {
+                    sb.append("\\n")
+                }
+
+                '\r' -> {
+                    sb.append("\\r")
+                }
+
+                '\t' -> {
+                    sb.append("\\t")
+                }
+
                 else -> {
                     if (c < ' ') {
                         sb.append("\\u").append(c.code.toString(16).padStart(4, '0'))
@@ -141,11 +156,26 @@ object BlockCodec {
             while (cursor < src.length) {
                 val c = src[cursor]
                 when {
-                    escaped -> escaped = false
-                    inString && c == '\\' -> escaped = true
-                    c == '"' -> inString = !inString
-                    inString -> Unit
-                    c == '{' -> depth++
+                    escaped -> {
+                        escaped = false
+                    }
+
+                    inString && c == '\\' -> {
+                        escaped = true
+                    }
+
+                    c == '"' -> {
+                        inString = !inString
+                    }
+
+                    inString -> {
+                        Unit
+                    }
+
+                    c == '{' -> {
+                        depth++
+                    }
+
                     else -> {
                         if (c == '}') {
                             depth--
@@ -222,23 +252,46 @@ object BlockCodec {
                     index++
                     if (index >= src.length) return null
                     when (val escaped = src[index]) {
-                        'n' -> sb.append('\n')
-                        'r' -> sb.append('\r')
-                        't' -> sb.append('\t')
-                        'b' -> sb.append('\b')
-                        'f' -> sb.append('\u000C')
+                        'n' -> {
+                            sb.append('\n')
+                        }
+
+                        'r' -> {
+                            sb.append('\r')
+                        }
+
+                        't' -> {
+                            sb.append('\t')
+                        }
+
+                        'b' -> {
+                            sb.append('\b')
+                        }
+
+                        'f' -> {
+                            sb.append('\u000C')
+                        }
+
                         'u' -> {
                             if (index + 4 >= src.length) return null
                             val code = src.substring(index + 1, index + 5).toIntOrNull(16) ?: return null
                             sb.append(code.toChar())
                             index += 4
                         }
-                        else -> sb.append(escaped)
+
+                        else -> {
+                            sb.append(escaped)
+                        }
                     }
                 }
 
-                c == '"' -> return sb.toString() to (index + 1)
-                else -> sb.append(c)
+                c == '"' -> {
+                    return sb.toString() to (index + 1)
+                }
+
+                else -> {
+                    sb.append(c)
+                }
             }
             index++
         }

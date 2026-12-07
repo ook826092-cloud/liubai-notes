@@ -22,8 +22,7 @@ internal fun buildFtsMatchQuery(
                 val text = match.value
                 val term = if (text.first().isAsciiLetterOrDigit()) asciiQuery(text) else nearQuery(text)
                 term.takeIf { it.isNotBlank() }
-            }
-            .toList()
+            }.toList()
     return terms.takeIf { it.isNotEmpty() }?.joinToString(" AND ")
 }
 

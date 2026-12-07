@@ -39,7 +39,9 @@ internal fun createNoteFtsTables(db: SupportSQLiteDatabase) {
  * 真删（清空最近删除）之后调一次 [pruneOrphans] 把索引里的孤儿行清掉。
  * 软删除不用管——查询时会 join 回 notes 表过滤 `deletedAt`，恢复后立刻能搜到。
  */
-class NoteFts(private val database: LiubaiDatabase) {
+class NoteFts(
+    private val database: LiubaiDatabase,
+) {
     private val db get() = database.openHelper.writableDatabase
 
     /** 一条笔记的索引文本：标题 + 正文，截断到一万字符，落单的代理字符换掉。 */
@@ -63,8 +65,7 @@ class NoteFts(private val database: LiubaiDatabase) {
                         WHERE r.note_id = ?
                         """.trimIndent(),
                         arrayOf(note.id),
-                    )
-                    .use { if (it.moveToFirst()) it.getLong(0) to it.getString(1) else null }
+                    ).use { if (it.moveToFirst()) it.getLong(0) to it.getString(1) else null }
             if (existing != null && existing.second == text) return@withTransaction
             existing?.let { (rowid, _) ->
                 db.execSQL("DELETE FROM note_fts WHERE rowid = ?", arrayOf(rowid))
@@ -126,8 +127,7 @@ class NoteFts(private val database: LiubaiDatabase) {
                     LIMIT 50
                     """.trimIndent(),
                     arrayOf(matchQuery, folderId, folderId),
-                )
-                .use { cursor ->
+                ).use { cursor ->
                     while (cursor.moveToNext()) {
                         results.add(
                             NoteSearchResult(

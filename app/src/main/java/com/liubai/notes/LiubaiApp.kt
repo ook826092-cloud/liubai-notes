@@ -43,8 +43,7 @@ object Graph {
                             createNoteFtsTables(db)
                         }
                     },
-                )
-                .build()
+                ).build()
         noteFts = NoteFts(db)
         (app as LiubaiApp).scope.launch {
             if (folders.count() == 0) {
