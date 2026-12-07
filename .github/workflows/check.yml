@@ -180,8 +180,8 @@ jobs:
           if dart format --output=none --set-exit-if-changed lib test; then
             exit 0
           fi
-          echo "::error::有文件不符合 dart format，下面是格式化后应该长的样子"
-          dart format --show=changed lib test || true
+          echo "::error::有文件不符合 dart format，下面是格式化后的完整内容"
+          dart format --output=show lib test || true
           exit 1
 
       - name: 测试

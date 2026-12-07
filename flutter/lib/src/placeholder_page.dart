@@ -14,9 +14,7 @@ class PlaceholderPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(title)),
-      child: const Center(
-        child: Text('这一页还在搬'),
-      ),
+      child: const Center(child: Text('这一页还在搬')),
     );
   }
 }
