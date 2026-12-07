@@ -53,9 +53,7 @@ void main() {
     expect(tabsCount, 1);
   });
 
-  testWidgets('浏览器整页：地址栏与工具栏都在（假 WebView）', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('浏览器整页：地址栏与工具栏都在（假 WebView）', (WidgetTester tester) async {
     await tester.pumpWidget(
       _wrap(
         BrowserPage(

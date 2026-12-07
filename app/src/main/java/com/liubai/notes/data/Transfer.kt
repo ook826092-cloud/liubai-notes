@@ -104,7 +104,8 @@ object Transfer {
         val foldersJson = rootJson.optJSONArray("folders") ?: JSONArray()
         // 先建顶层再建子级，保证 parentId 落点存在
         val folderEntries =
-            (0 until foldersJson.length()).map { foldersJson.getJSONObject(it) }
+            (0 until foldersJson.length())
+                .map { foldersJson.getJSONObject(it) }
                 .sortedBy { if (it.isNull("parentId")) 0 else 1 }
         for (entry in folderEntries) {
             val oldId = entry.getString("id")

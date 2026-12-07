@@ -143,12 +143,13 @@ object AttachmentStore {
                     val rawName =
                         if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex) else null
                     // 显示名只留最后一段，provider 给的路径成分不带进数据库。
-                    val name = rawName
-                        ?.substringAfterLast('/')
-                        ?.substringAfterLast('\\')
-                        ?.trim()
-                        ?.takeIf { it.isNotEmpty() }
-                        ?: FALLBACK_NAME
+                    val name =
+                        rawName
+                            ?.substringAfterLast('/')
+                            ?.substringAfterLast('\\')
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() }
+                            ?: FALLBACK_NAME
                     val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else 0L
                     name to size
                 } ?: fallback
@@ -163,6 +164,7 @@ object AttachmentStore {
         length: Int,
     ): String? {
         fun byteAt(index: Int): Int = if (index < length) header[index].toInt() and 0xFF else -1
+
         fun ascii(
             start: Int,
             text: String,

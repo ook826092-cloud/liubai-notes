@@ -61,7 +61,14 @@ class DaoZipTest {
             dao.upsert(note("n2"))
             dao.upsert(note("n3"))
             dao.moveMany(listOf("n1", "n2"), "work")
-            assertEquals(setOf("n1", "n2"), dao.observeActive("work").first().map { it.id }.toSet())
+            assertEquals(
+                setOf("n1", "n2"),
+                dao
+                    .observeActive("work")
+                    .first()
+                    .map { it.id }
+                    .toSet(),
+            )
             dao.softDeleteMany(listOf("n1", "n3"), 2_000L)
             assertEquals(listOf("n2"), dao.observeActive("work").first().map { it.id })
             assertEquals(2, dao.observeTrash().first().size)

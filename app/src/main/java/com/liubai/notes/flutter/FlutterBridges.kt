@@ -24,7 +24,6 @@ import java.io.File
  * 抓取与导出写 filesDir），整页功能现在就通，不留 TODO。
  */
 object FlutterBridges {
-
     const val CHANNEL_BROWSER = "com.liubai.notes.flutter/browser"
     const val CHANNEL_READER = "com.liubai.notes.flutter/reader"
     const val CHANNEL_IMAGE = "com.liubai.notes.flutter/image"
@@ -42,31 +41,37 @@ object FlutterBridges {
     @Volatile
     var closePageHandler: (() -> Unit)? = null
 
-    fun register(engine: FlutterEngine, context: Context) {
+    fun register(
+        engine: FlutterEngine,
+        context: Context,
+    ) {
         val appContext = context.applicationContext
         val messenger = engine.dartExecutor.binaryMessenger
 
-        browserChannel = MethodChannel(messenger, CHANNEL_BROWSER).apply {
-            setMethodCallHandler { call, result ->
-                handleBrowserCall(appContext, call, result)
+        browserChannel =
+            MethodChannel(messenger, CHANNEL_BROWSER).apply {
+                setMethodCallHandler { call, result ->
+                    handleBrowserCall(appContext, call, result)
+                }
             }
-        }
-        readerChannel = MethodChannel(messenger, CHANNEL_READER).apply {
-            setMethodCallHandler { call, result ->
-                handleReaderCall(appContext, call, result)
+        readerChannel =
+            MethodChannel(messenger, CHANNEL_READER).apply {
+                setMethodCallHandler { call, result ->
+                    handleReaderCall(appContext, call, result)
+                }
             }
-        }
         MethodChannel(messenger, CHANNEL_IMAGE).setMethodCallHandler { call, result ->
             handleImageCall(call, result)
         }
-        themeChannel = MethodChannel(messenger, CHANNEL_THEME).apply {
-            setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "getTheme" -> result.success(themeMap(appContext))
-                    else -> result.notImplemented()
+        themeChannel =
+            MethodChannel(messenger, CHANNEL_THEME).apply {
+                setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "getTheme" -> result.success(themeMap(appContext))
+                        else -> result.notImplemented()
+                    }
                 }
             }
-        }
     }
 
     /** 引擎销毁时清掉通道引用，避免推给已死的引擎。 */
@@ -97,31 +102,39 @@ object FlutterBridges {
         result: MethodChannel.Result,
     ) {
         when (call.method) {
-            "getPendingBrowserUrl" -> result.success(PendingFlutterRequests.pendingBrowserUrl)
+            "getPendingBrowserUrl" -> {
+                result.success(PendingFlutterRequests.pendingBrowserUrl)
+            }
+
             "openUrl" -> {
                 val url = call.argument<String>("url").orEmpty()
                 PendingFlutterRequests.pendingBrowserUrl = url
                 pushNavigateTo(url)
                 result.success(null)
             }
+
             "captureMarkdown" -> {
                 val title = call.argument<String>("title").orEmpty()
                 val url = call.argument<String>("url").orEmpty()
                 val markdown = call.argument<String>("markdown").orEmpty()
-                val ok = host?.onCaptureMarkdown(title, url, markdown)
-                    ?: writeCaptureFile(context, title, markdown)
+                val ok =
+                    host?.onCaptureMarkdown(title, url, markdown)
+                        ?: writeCaptureFile(context, title, markdown)
                 result.success(ok)
             }
+
             "saveLink" -> {
                 val title = call.argument<String>("title").orEmpty()
                 val url = call.argument<String>("url").orEmpty()
-                val ok = host?.onSaveLink(title, url)
-                    ?: run {
-                        addBookmark(context, title, url)
-                        true
-                    }
+                val ok =
+                    host?.onSaveLink(title, url)
+                        ?: run {
+                            addBookmark(context, title, url)
+                            true
+                        }
                 result.success(ok)
             }
+
             "addBookmark" -> {
                 addBookmark(
                     context,
@@ -130,20 +143,29 @@ object FlutterBridges {
                 )
                 result.success(null)
             }
+
             "removeBookmark" -> {
                 removeBookmark(context, call.argument<String>("url").orEmpty())
                 result.success(null)
             }
-            "listBookmarks" -> result.success(listBookmarks(context))
+
+            "listBookmarks" -> {
+                result.success(listBookmarks(context))
+            }
+
             "openExternal" -> {
                 openExternal(context, call.argument<String>("url").orEmpty())
                 result.success(null)
             }
+
             "closePage" -> {
                 closePageHandler?.invoke()
                 result.success(null)
             }
-            else -> result.notImplemented()
+
+            else -> {
+                result.notImplemented()
+            }
         }
     }
 
@@ -155,12 +177,15 @@ object FlutterBridges {
         result: MethodChannel.Result,
     ) {
         when (call.method) {
-            "getPendingReaderNoteId" ->
+            "getPendingReaderNoteId" -> {
                 result.success(PendingFlutterRequests.pendingReaderNoteId)
+            }
+
             "getDocument" -> {
                 val noteId = call.argument<String>("noteId").orEmpty()
-                val document = host?.readerDocument(noteId)
-                    ?: PendingFlutterRequests.readerDocument(noteId)
+                val document =
+                    host?.readerDocument(noteId)
+                        ?: PendingFlutterRequests.readerDocument(noteId)
                 if (document == null) {
                     result.success(null)
                 } else {
@@ -177,42 +202,51 @@ object FlutterBridges {
                     )
                 }
             }
+
             "saveProgress" -> {
                 val noteId = call.argument<String>("noteId").orEmpty()
                 val progress = call.argument<Number>("progress")?.toDouble() ?: 0.0
                 val blockIndex = call.argument<Number>("blockIndex")?.toInt() ?: 0
                 host?.onReaderProgress(noteId, progress, blockIndex)
-                prefs(context).edit()
+                prefs(context)
+                    .edit()
                     .putFloat(progressKey(noteId), progress.toFloat())
                     .putInt(blockIndexKey(noteId), blockIndex)
                     .apply()
                 result.success(null)
             }
+
             "saveFontSize" -> {
                 val noteId = call.argument<String>("noteId").orEmpty()
                 val fontSize = call.argument<Number>("fontSize")?.toDouble() ?: 17.0
                 host?.onReaderFontSize(noteId, fontSize)
-                prefs(context).edit()
+                prefs(context)
+                    .edit()
                     .putFloat(fontSizeKey(noteId), fontSize.toFloat())
                     .apply()
                 result.success(null)
             }
+
             "exportMarkdown" -> {
                 val noteId = call.argument<String>("noteId").orEmpty()
                 val title = call.argument<String>("title").orEmpty()
                 val markdown = call.argument<String>("markdown").orEmpty()
-                val ok = host?.onExportMarkdown(noteId, title, markdown)
-                    ?: writeCaptureFile(context, title, markdown)
+                val ok =
+                    host?.onExportMarkdown(noteId, title, markdown)
+                        ?: writeCaptureFile(context, title, markdown)
                 result.success(ok)
             }
+
             "convertToNote" -> {
                 val noteId = call.argument<String>("noteId").orEmpty()
                 val title = call.argument<String>("title").orEmpty()
                 val markdown = call.argument<String>("markdown").orEmpty()
-                val ok = host?.onConvertToNote(noteId, title, markdown)
-                    ?: writeCaptureFile(context, title, markdown)
+                val ok =
+                    host?.onConvertToNote(noteId, title, markdown)
+                        ?: writeCaptureFile(context, title, markdown)
                 result.success(ok)
             }
+
             "openLink" -> {
                 val url = call.argument<String>("url").orEmpty()
                 val handled = host?.onReaderOpenLink(url) ?: false
@@ -222,43 +256,56 @@ object FlutterBridges {
                 }
                 result.success(null)
             }
+
             "closePage" -> {
                 closePageHandler?.invoke()
                 result.success(null)
             }
-            else -> result.notImplemented()
+
+            else -> {
+                result.notImplemented()
+            }
         }
     }
 
     // ---- ImageBridge ----
 
-    private fun handleImageCall(call: MethodCall, result: MethodChannel.Result) {
+    private fun handleImageCall(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         when (call.method) {
             "resolveImage" -> {
                 val ref = call.argument<String>("ref").orEmpty()
                 val noteId = call.argument<String>("noteId")
                 // 宿主 LiubaiImage 解析成本地路径；没接时只放行
                 // 绝对路径与 http(s)，相对引用返回 null 画灰块。
-                val resolved = host?.resolveImage(ref, noteId)
-                    ?: ref.takeIf {
-                        it.startsWith("/") ||
-                            it.startsWith("file://") ||
-                            it.startsWith("http://") ||
-                            it.startsWith("https://")
-                    }
+                val resolved =
+                    host?.resolveImage(ref, noteId)
+                        ?: ref.takeIf {
+                            it.startsWith("/") ||
+                                it.startsWith("file://") ||
+                                it.startsWith("http://") ||
+                                it.startsWith("https://")
+                        }
                 result.success(resolved)
             }
-            else -> result.notImplemented()
+
+            else -> {
+                result.notImplemented()
+            }
         }
     }
 
     // ---- ThemeBridge ----
 
     private fun themeMap(context: Context): Map<String, Any?> {
-        val nightMode = context.resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK
-        val isDark = host?.isDarkTheme()
-            ?: (nightMode == Configuration.UI_MODE_NIGHT_YES)
+        val nightMode =
+            context.resources.configuration.uiMode and
+                Configuration.UI_MODE_NIGHT_MASK
+        val isDark =
+            host?.isDarkTheme()
+                ?: (nightMode == Configuration.UI_MODE_NIGHT_YES)
         // 色值跟开发文档 5.1 逐项对齐，ARGB 整数。
         return mapOf(
             "isDark" to isDark,
@@ -274,11 +321,12 @@ object FlutterBridges {
     private const val PREFS_NAME = "liubai_flutter"
     private const val KEY_BOOKMARKS = "bookmarks"
 
-    private fun prefs(context: Context): SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private fun prefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private fun progressKey(noteId: String) = "reader_progress_$noteId"
+
     private fun blockIndexKey(noteId: String) = "reader_block_$noteId"
+
     private fun fontSizeKey(noteId: String) = "reader_font_size_$noteId"
 
     private fun listBookmarks(context: Context): List<Map<String, String>> {
@@ -295,7 +343,10 @@ object FlutterBridges {
         }.getOrDefault(emptyList())
     }
 
-    private fun saveBookmarks(context: Context, bookmarks: List<Map<String, String>>) {
+    private fun saveBookmarks(
+        context: Context,
+        bookmarks: List<Map<String, String>>,
+    ) {
         val array = JSONArray()
         bookmarks.forEach { bookmark ->
             array.put(
@@ -307,35 +358,51 @@ object FlutterBridges {
         prefs(context).edit().putString(KEY_BOOKMARKS, array.toString()).apply()
     }
 
-    private fun addBookmark(context: Context, title: String, url: String) {
+    private fun addBookmark(
+        context: Context,
+        title: String,
+        url: String,
+    ) {
         if (url.isEmpty()) return
         val rest = listBookmarks(context).filter { it["url"] != url }
         saveBookmarks(context, listOf(mapOf("title" to title, "url" to url)) + rest)
     }
 
-    private fun removeBookmark(context: Context, url: String) {
+    private fun removeBookmark(
+        context: Context,
+        url: String,
+    ) {
         saveBookmarks(context, listBookmarks(context).filter { it["url"] != url })
     }
 
     /** 抓取/导出/转笔记的兜底落点：filesDir/liubai_captures/。 */
-    private fun writeCaptureFile(context: Context, title: String, markdown: String): Boolean {
-        return runCatching {
+    private fun writeCaptureFile(
+        context: Context,
+        title: String,
+        markdown: String,
+    ): Boolean =
+        runCatching {
             val dir = File(context.filesDir, "liubai_captures").apply { mkdirs() }
-            val safeTitle = title.ifEmpty { "未命名" }
-                .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-                .take(60)
+            val safeTitle =
+                title
+                    .ifEmpty { "未命名" }
+                    .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    .take(60)
             val file = File(dir, "$safeTitle-${System.currentTimeMillis()}.md")
             file.writeText(markdown)
             true
         }.getOrDefault(false)
-    }
 
-    private fun openExternal(context: Context, url: String) {
+    private fun openExternal(
+        context: Context,
+        url: String,
+    ) {
         if (url.isEmpty()) return
         runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            val intent =
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             context.startActivity(intent)
         }
     }
@@ -347,27 +414,52 @@ object FlutterBridges {
  */
 interface LiubaiFlutterHost {
     /** 抓取为 Markdown 落地（新建笔记 / 挂到当前笔记）。 */
-    fun onCaptureMarkdown(title: String, url: String, markdown: String): Boolean = false
+    fun onCaptureMarkdown(
+        title: String,
+        url: String,
+        markdown: String,
+    ): Boolean = false
 
     /** 只存链接。 */
-    fun onSaveLink(title: String, url: String): Boolean = false
+    fun onSaveLink(
+        title: String,
+        url: String,
+    ): Boolean = false
 
     /** 按 noteId 取阅读文档；返回 null 时用 openReader 的暂存。 */
     fun readerDocument(noteId: String): ReaderDocument? = null
 
-    fun onReaderProgress(noteId: String, progress: Double, blockIndex: Int) = Unit
+    fun onReaderProgress(
+        noteId: String,
+        progress: Double,
+        blockIndex: Int,
+    ) = Unit
 
-    fun onReaderFontSize(noteId: String, fontSize: Double) = Unit
+    fun onReaderFontSize(
+        noteId: String,
+        fontSize: Double,
+    ) = Unit
 
-    fun onExportMarkdown(noteId: String, title: String, markdown: String): Boolean = false
+    fun onExportMarkdown(
+        noteId: String,
+        title: String,
+        markdown: String,
+    ): Boolean = false
 
-    fun onConvertToNote(noteId: String, title: String, markdown: String): Boolean = false
+    fun onConvertToNote(
+        noteId: String,
+        title: String,
+        markdown: String,
+    ): Boolean = false
 
     /** 阅读页点外链。返回 true 表示已处理，否则进内置浏览器。 */
     fun onReaderOpenLink(url: String): Boolean = false
 
     /** 图片引用解析成本地路径（LiubaiImage，开发文档 3.5）。 */
-    fun resolveImage(ref: String, noteId: String?): String? = null
+    fun resolveImage(
+        ref: String,
+        noteId: String?,
+    ): String? = null
 
     /** 深浅色覆盖；null 跟随系统。 */
     fun isDarkTheme(): Boolean? = null

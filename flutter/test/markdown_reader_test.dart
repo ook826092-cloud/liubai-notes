@@ -38,13 +38,9 @@ Widget _wrap(Widget child) {
 }
 
 void main() {
-  testWidgets('阅读器渲染标题、列表、清单、代码块、表格', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('阅读器渲染标题、列表、清单、代码块、表格', (WidgetTester tester) async {
     await tester.pumpWidget(
-      _wrap(
-        const MarkdownReaderPage(title: '测试文档', markdown: _sample),
-      ),
+      _wrap(const MarkdownReaderPage(title: '测试文档', markdown: _sample)),
     );
     await tester.pump();
 
@@ -94,10 +90,7 @@ void main() {
       document.blocks.first.text,
       document.referenceLinks,
     );
-    expect(
-      inlines.any((MdInline inline) => inline.linkUrl != null),
-      isTrue,
-    );
+    expect(inlines.any((MdInline inline) => inline.linkUrl != null), isTrue);
     expect(document.blocks.first.startOffset, 0);
   });
 

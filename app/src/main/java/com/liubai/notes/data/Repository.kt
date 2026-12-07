@@ -140,7 +140,8 @@ class Repository(
             val doomed = ids.filter { notes.byId(it)?.deletedAt != null }
             if (doomed.isEmpty()) return@withTransaction
             doomed.chunked(CHUNK).forEach { chunk ->
-                attachments.forNotes(chunk)
+                attachments
+                    .forNotes(chunk)
                     .filter { it.refType == AttachmentStore.REF_LOCAL }
                     .forEach { filesToDelete.add(it.refValue) }
                 attachments.deleteByNotes(chunk)
@@ -233,7 +234,8 @@ class Repository(
                 }
                 val now = System.currentTimeMillis()
                 val noteIds =
-                    notes.all()
+                    notes
+                        .all()
                         .filter { it.folderId in doomed && it.deletedAt == null }
                         .map { it.id }
                 noteIds.chunked(CHUNK).forEach { notes.softDeleteMany(it, now) }

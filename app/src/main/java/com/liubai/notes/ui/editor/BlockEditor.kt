@@ -188,7 +188,9 @@ internal fun BlockRow(
                 )
             }
 
-            else -> Unit
+            else -> {
+                Unit
+            }
         }
 
         BasicTextField(
@@ -303,6 +305,7 @@ internal fun toggleMark(
     kind: MarkKind,
 ): List<SpanMark> {
     if (start >= end) return spans
+
     fun flagOf(span: SpanMark): Boolean =
         when (kind) {
             MarkKind.BOLD -> span.bold
@@ -314,12 +317,13 @@ internal fun toggleMark(
     fun covering(pos: Int): SpanMark? = spans.firstOrNull { pos >= it.start && pos < it.end }
 
     val boundaries =
-        sortedSetOf(start, end).apply {
-            spans.forEach {
-                add(it.start)
-                add(it.end)
-            }
-        }.toList()
+        sortedSetOf(start, end)
+            .apply {
+                spans.forEach {
+                    add(it.start)
+                    add(it.end)
+                }
+            }.toList()
     val segments = boundaries.zipWithNext().filter { (a, b) -> a < b }
     val allOn =
         segments
@@ -370,17 +374,24 @@ internal fun adjustSpans(
     }
     val oldEditEnd = oldText.length - suffix
     val delta = newText.length - oldText.length
-    return spans.mapNotNull { span ->
-        when {
-            span.end <= prefix -> span
-            span.start >= oldEditEnd -> span.copy(start = span.start + delta, end = span.end + delta)
-            else -> {
-                val start = span.start.coerceAtMost(prefix)
-                val end = (span.end + delta).coerceAtLeast(start)
-                if (start >= end) null else span.copy(start = start, end = end)
+    return spans
+        .mapNotNull { span ->
+            when {
+                span.end <= prefix -> {
+                    span
+                }
+
+                span.start >= oldEditEnd -> {
+                    span.copy(start = span.start + delta, end = span.end + delta)
+                }
+
+                else -> {
+                    val start = span.start.coerceAtMost(prefix)
+                    val end = (span.end + delta).coerceAtLeast(start)
+                    if (start >= end) null else span.copy(start = start, end = end)
+                }
             }
-        }
-    }.filter { it.start < it.end && it.start < newText.length }
+        }.filter { it.start < it.end && it.start < newText.length }
         .map { it.copy(end = it.end.coerceAtMost(newText.length)) }
         .filter { it.start < it.end }
 }
@@ -403,7 +414,8 @@ internal fun splitSpans(
             if (span.end <= at) {
                 null
             } else {
-                span.copy(start = (span.start - at).coerceAtLeast(0), end = span.end - at)
+                span
+                    .copy(start = (span.start - at).coerceAtLeast(0), end = span.end - at)
                     .takeIf { it.start < it.end }
             }
         }

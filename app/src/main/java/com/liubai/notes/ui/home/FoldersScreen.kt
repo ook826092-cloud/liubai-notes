@@ -85,8 +85,12 @@ fun FoldersScreen(
     onOpenSettings: () -> Unit,
     onNewNote: () -> Unit,
 ) {
-    val folders by Graph.repo.folders.observeAll().collectAsStateWithLifecycle(emptyList())
-    val counts by Graph.repo.notes.observeCounts().collectAsStateWithLifecycle(emptyList())
+    val folders by Graph.repo.folders
+        .observeAll()
+        .collectAsStateWithLifecycle(emptyList())
+    val counts by Graph.repo.notes
+        .observeCounts()
+        .collectAsStateWithLifecycle(emptyList())
     val countMap = remember(counts) { counts.associate { it.folderId to it.count } }
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
@@ -132,7 +136,10 @@ fun FoldersScreen(
     // 编辑模式里按返回先退出模式，不直接退页。
     BackHandler(enabled = editing) { editing = false }
 
-    fun moveFolder(index: Int, delta: Int) {
+    fun moveFolder(
+        index: Int,
+        delta: Int,
+    ) {
         val target = index + delta
         if (index !in topLevel.indices || target !in topLevel.indices) return
         val ordered = topLevel.toMutableList()

@@ -22,7 +22,6 @@ import io.flutter.embedding.engine.FlutterEngineCache
  * 先记账，等退后台再销毁，避免把正在显示的页面抽掉。
  */
 object LiubaiFlutterEngine {
-
     const val ENGINE_ID = "liubai_flutter_engine"
 
     private const val BACKGROUND_DESTROY_DELAY_MS = 5 * 60 * 1000L
@@ -109,10 +108,20 @@ object LiubaiFlutterEngine {
                     }
                 }
 
-                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityCreated(
+                    activity: Activity,
+                    savedInstanceState: Bundle?,
+                ) = Unit
+
                 override fun onActivityResumed(activity: Activity) = Unit
+
                 override fun onActivityPaused(activity: Activity) = Unit
-                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+                override fun onActivitySaveInstanceState(
+                    activity: Activity,
+                    outState: Bundle,
+                ) = Unit
+
                 override fun onActivityDestroyed(activity: Activity) = Unit
             },
         )

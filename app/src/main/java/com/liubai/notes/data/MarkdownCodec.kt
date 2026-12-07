@@ -46,20 +46,47 @@ object MarkdownCodec {
         blocks.forEachIndexed { index, block ->
             val pad = "  ".repeat(block.indent.coerceIn(0, Block.MAX_INDENT))
             when (block.type) {
-                BlockType.HEADING -> lines.add("# " + inlineOf(block))
-                BlockType.SUBHEADING -> lines.add("## " + inlineOf(block))
-                BlockType.SUBTITLE -> lines.add("#### " + inlineOf(block))
+                BlockType.HEADING -> {
+                    lines.add("# " + inlineOf(block))
+                }
+
+                BlockType.SUBHEADING -> {
+                    lines.add("## " + inlineOf(block))
+                }
+
+                BlockType.SUBTITLE -> {
+                    lines.add("#### " + inlineOf(block))
+                }
+
                 BlockType.MONOSPACE -> {
                     lines.add("```")
                     lines.add(block.text)
                     lines.add("```")
                 }
-                BlockType.BULLET -> lines.add(pad + "- " + inlineOf(block))
-                BlockType.NUMBERED -> lines.add(pad + numberAt(blocks, index) + ". " + inlineOf(block))
-                BlockType.CHECKLIST -> lines.add(pad + "- [" + (if (block.checked) "x" else " ") + "] " + inlineOf(block))
-                BlockType.IMAGE -> lines.add(attachmentLine(block, image = true))
-                BlockType.FILE -> lines.add(attachmentLine(block, image = false))
-                BlockType.BODY -> lines.add(protectLineStart(inlineOf(block)))
+
+                BlockType.BULLET -> {
+                    lines.add(pad + "- " + inlineOf(block))
+                }
+
+                BlockType.NUMBERED -> {
+                    lines.add(pad + numberAt(blocks, index) + ". " + inlineOf(block))
+                }
+
+                BlockType.CHECKLIST -> {
+                    lines.add(pad + "- [" + (if (block.checked) "x" else " ") + "] " + inlineOf(block))
+                }
+
+                BlockType.IMAGE -> {
+                    lines.add(attachmentLine(block, image = true))
+                }
+
+                BlockType.FILE -> {
+                    lines.add(attachmentLine(block, image = false))
+                }
+
+                BlockType.BODY -> {
+                    lines.add(protectLineStart(inlineOf(block)))
+                }
             }
         }
         return lines.joinToString("\n")
@@ -113,10 +140,22 @@ object MarkdownCodec {
                         titleTaken = true
                         skipSeparatorBlank = true
                     }
-                    level == 1 -> blocks.add(inlineBlock(BlockType.HEADING, content))
-                    level == 2 -> blocks.add(inlineBlock(BlockType.SUBHEADING, content))
-                    level == 4 -> blocks.add(inlineBlock(BlockType.SUBTITLE, content))
-                    else -> blocks.add(Block(text = line))
+
+                    level == 1 -> {
+                        blocks.add(inlineBlock(BlockType.HEADING, content))
+                    }
+
+                    level == 2 -> {
+                        blocks.add(inlineBlock(BlockType.SUBHEADING, content))
+                    }
+
+                    level == 4 -> {
+                        blocks.add(inlineBlock(BlockType.SUBTITLE, content))
+                    }
+
+                    else -> {
+                        blocks.add(Block(text = line))
+                    }
                 }
                 continue
             }
@@ -191,8 +230,7 @@ object MarkdownCodec {
     }
 
     /** 前导空格每两格算一级，制表符按两格，上限五级。 */
-    private fun indentOf(spaces: String): Int =
-        (spaces.replace("\t", "  ").length / 2).coerceIn(0, Block.MAX_INDENT)
+    private fun indentOf(spaces: String): Int = (spaces.replace("\t", "  ").length / 2).coerceIn(0, Block.MAX_INDENT)
 
     /** 编号序号：往前数同缩进的连续编号块。 */
     private fun numberAt(
@@ -233,18 +271,20 @@ object MarkdownCodec {
         if (!target.startsWith(ATTACHMENT_SCHEME)) return null
         val rawId = target.removePrefix(ATTACHMENT_SCHEME)
         // 导出时 id 做过百分号编码，导入先按原样查映射，查不到再按解码后的查。
-        val key = when {
-            rawId in attachmentIdMap -> rawId
-            decodeId(rawId) in attachmentIdMap -> decodeId(rawId)
-            else -> return null
-        }
+        val key =
+            when {
+                rawId in attachmentIdMap -> rawId
+                decodeId(rawId) in attachmentIdMap -> decodeId(rawId)
+                else -> return null
+            }
         val kind = attachmentKinds[key] ?: attachmentKinds[rawId]
-        val type = when {
-            kind == "image" -> BlockType.IMAGE
-            kind == "file" -> BlockType.FILE
-            image != null -> BlockType.IMAGE
-            else -> BlockType.FILE
-        }
+        val type =
+            when {
+                kind == "image" -> BlockType.IMAGE
+                kind == "file" -> BlockType.FILE
+                image != null -> BlockType.IMAGE
+                else -> BlockType.FILE
+            }
         return Block(
             type = type,
             text = unescapeLinkText(match.groupValues[1]),
@@ -286,8 +326,7 @@ object MarkdownCodec {
         return bytes.toByteArray().toString(Charsets.UTF_8)
     }
 
-    private fun escapeLinkText(text: String): String =
-        text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+    private fun escapeLinkText(text: String): String = text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
 
     private fun unescapeLinkText(text: String): String {
         val sb = StringBuilder()
@@ -331,10 +370,11 @@ object MarkdownCodec {
     /** 块文字 + spans → 行内 Markdown。按样式边界切段，每段按叠加的样式套标记。 */
     private fun inlineOf(block: Block): String {
         val text = block.text
-        val spans = block.spans.filter {
-            it.start >= 0 && it.end > it.start && it.end <= text.length &&
-                (it.bold || it.italic || it.underline || it.strike)
-        }
+        val spans =
+            block.spans.filter {
+                it.start >= 0 && it.end > it.start && it.end <= text.length &&
+                    (it.bold || it.italic || it.underline || it.strike)
+            }
         if (spans.isEmpty()) return escapeInline(text)
         val boundaries = sortedSetOf(0, text.length)
         spans.forEach {
@@ -401,14 +441,15 @@ object MarkdownCodec {
             val sameRange = merged.indexOfFirst { it.start == span.start && it.end == span.end }
             if (sameRange >= 0) {
                 val old = merged[sameRange]
-                merged[sameRange] = SpanMark(
-                    start = old.start,
-                    end = old.end,
-                    bold = old.bold || span.bold,
-                    italic = old.italic || span.italic,
-                    underline = old.underline || span.underline,
-                    strike = old.strike || span.strike,
-                )
+                merged[sameRange] =
+                    SpanMark(
+                        start = old.start,
+                        end = old.end,
+                        bold = old.bold || span.bold,
+                        italic = old.italic || span.italic,
+                        underline = old.underline || span.underline,
+                        strike = old.strike || span.strike,
+                    )
             } else {
                 merged.add(span)
             }

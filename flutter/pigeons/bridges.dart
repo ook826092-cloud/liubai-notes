@@ -19,8 +19,7 @@ import 'package:pigeon/pigeon.dart';
 @ConfigurePigeon(
   PigeonOptions(
     dartOut: 'lib/src/bridge/bridges.g.dart',
-    kotlinOut:
-        '../app/src/main/java/com/liubai/notes/flutter/Bridges.g.kt',
+    kotlinOut: '../app/src/main/java/com/liubai/notes/flutter/Bridges.g.kt',
     kotlinOptions: KotlinOptions(package: 'com.liubai.notes.flutter'),
   ),
 )

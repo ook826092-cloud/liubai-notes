@@ -212,9 +212,10 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
     final String target = Uri.decodeComponent(anchor).toLowerCase();
     for (final ({int blockIndex, int level, String title}) entry
         in document.toc) {
-      final String slug = entry.title
-          .toLowerCase()
-          .replaceAll(RegExp(r'\s+'), '-');
+      final String slug = entry.title.toLowerCase().replaceAll(
+        RegExp(r'\s+'),
+        '-',
+      );
       if (slug == target || entry.title.toLowerCase() == target) {
         _jumpToBlock(entry.blockIndex);
         return;
@@ -267,10 +268,7 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
     });
     if (widget.noteId.isNotEmpty) {
       unawaited(
-        _readerBridge.saveFontSize(
-          noteId: widget.noteId,
-          fontSize: _fontSize,
-        ),
+        _readerBridge.saveFontSize(noteId: widget.noteId, fontSize: _fontSize),
       );
     }
   }
@@ -375,9 +373,7 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
     showCupertinoModalPopup<void>(
       context: context,
       builder: (BuildContext sheetContext) {
-        final Brightness brightness = CupertinoTheme.brightnessOf(
-          sheetContext,
-        );
+        final Brightness brightness = CupertinoTheme.brightnessOf(sheetContext);
         return Container(
           height: MediaQuery.sizeOf(sheetContext).height * 0.7,
           decoration: BoxDecoration(
@@ -392,10 +388,7 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
                 padding: EdgeInsets.all(16),
                 child: Text(
                   '目录',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
                 ),
               ),
               Expanded(

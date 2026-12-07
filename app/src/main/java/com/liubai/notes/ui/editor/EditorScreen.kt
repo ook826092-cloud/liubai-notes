@@ -401,7 +401,9 @@ fun EditorScreen(
                     }
             }
 
-            index == 0 -> return
+            index == 0 -> {
+                return
+            }
 
             blocks[index - 1].type == BlockType.IMAGE || blocks[index - 1].type == BlockType.FILE -> {
                 // 上一块是附件并不过去：空块直接删掉，有字就停在这里
@@ -726,7 +728,9 @@ fun EditorScreen(
                     onItemClick = { index ->
                         moreExpanded = false
                         when (index) {
-                            0 -> openReader()
+                            0 -> {
+                                openReader()
+                            }
 
                             1 -> {
                                 pinned = !pinned
@@ -737,7 +741,9 @@ fun EditorScreen(
                                 }
                             }
 
-                            2 -> showMove = true
+                            2 -> {
+                                showMove = true
+                            }
 
                             3 -> {
                                 pendingExport =
@@ -762,11 +768,17 @@ fun EditorScreen(
                                 )
                             }
 
-                            5 -> fileLauncher.launch(arrayOf("*/*"))
+                            5 -> {
+                                fileLauncher.launch(arrayOf("*/*"))
+                            }
 
-                            6 -> findOpen = true
+                            6 -> {
+                                findOpen = true
+                            }
 
-                            7 -> showDelete = true
+                            7 -> {
+                                showDelete = true
+                            }
                         }
                     },
                 ) {
@@ -1205,18 +1217,41 @@ private fun markdownOf(
         blocks.forEach { block ->
             val indent = "  ".repeat(block.indent.coerceIn(0, MAX_INDENT))
             when (block.type) {
-                BlockType.HEADING -> append("## ").append(block.text)
-                BlockType.SUBHEADING -> append("### ").append(block.text)
-                BlockType.SUBTITLE -> append("*").append(block.text).append("*")
-                BlockType.BULLET -> append(indent).append("- ").append(block.text)
-                BlockType.NUMBERED -> append(indent).append("1. ").append(block.text)
+                BlockType.HEADING -> {
+                    append("## ").append(block.text)
+                }
+
+                BlockType.SUBHEADING -> {
+                    append("### ").append(block.text)
+                }
+
+                BlockType.SUBTITLE -> {
+                    append("*").append(block.text).append("*")
+                }
+
+                BlockType.BULLET -> {
+                    append(indent).append("- ").append(block.text)
+                }
+
+                BlockType.NUMBERED -> {
+                    append(indent).append("1. ").append(block.text)
+                }
+
                 BlockType.CHECKLIST -> {
                     append(indent).append(if (block.checked) "- [x] " else "- [ ] ").append(block.text)
                 }
 
-                BlockType.MONOSPACE -> append("`").append(block.text).append("`")
-                BlockType.IMAGE, BlockType.FILE -> append("[").append(block.text.ifBlank { "附件" }).append("]")
-                BlockType.BODY -> append(block.text)
+                BlockType.MONOSPACE -> {
+                    append("`").append(block.text).append("`")
+                }
+
+                BlockType.IMAGE, BlockType.FILE -> {
+                    append("[").append(block.text.ifBlank { "附件" }).append("]")
+                }
+
+                BlockType.BODY -> {
+                    append(block.text)
+                }
             }
             append("\n\n")
         }

@@ -27,11 +27,7 @@ enum MdBlockType {
 }
 
 class MdListItem {
-  const MdListItem({
-    required this.text,
-    this.checked,
-    this.indent = 0,
-  });
+  const MdListItem({required this.text, this.checked, this.indent = 0});
 
   final String text;
 
@@ -100,10 +96,7 @@ class MdInline {
 }
 
 class MarkdownDocument {
-  const MarkdownDocument({
-    required this.blocks,
-    required this.referenceLinks,
-  });
+  const MarkdownDocument({required this.blocks, required this.referenceLinks});
 
   final List<MdBlock> blocks;
   final Map<String, String> referenceLinks;
@@ -354,9 +347,7 @@ MarkdownDocument parseMarkdown(String source) {
         MdBlock(
           type: anyChecked
               ? MdBlockType.checklist
-              : (ordered
-                    ? MdBlockType.orderedList
-                    : MdBlockType.unorderedList),
+              : (ordered ? MdBlockType.orderedList : MdBlockType.unorderedList),
           startOffset: start,
           items: items,
         ),
@@ -526,18 +517,15 @@ List<MdInline> parseInline(
       final int end = text.indexOf('`', i + 1);
       if (end > i) {
         flush();
-        result.add(
-          MdInline(text: text.substring(i + 1, end), code: true),
-        );
+        result.add(MdInline(text: text.substring(i + 1, end), code: true));
         i = end + 1;
         continue;
       }
     }
 
     // 图片 ![alt](ref) 与引用式 ![alt][id]。
-    final RegExpMatch? imageMatch = RegExp(
-      r'^!\[([^\]]*)\]\(([^)\s]+)[^)]*\)',
-    ).firstMatch(rest);
+    final RegExpMatch? imageMatch = RegExp(r'^!\[([^\]]*)\]\(([^)\s]+)[^)]*\)')
+        .firstMatch(rest);
     if (imageMatch != null) {
       flush();
       result.add(
@@ -588,9 +576,8 @@ List<MdInline> parseInline(
     }
 
     // 自动链接 <https://...> 与裸 URL。中文标点不吃进链接（7.11）。
-    final RegExpMatch? autoMatch = RegExp(
-      r'^<(https?://[^>\s]+)>',
-    ).firstMatch(rest);
+    final RegExpMatch? autoMatch = RegExp(r'^<(https?://[^>\s]+)>')
+        .firstMatch(rest);
     if (autoMatch != null) {
       flush();
       result.add(
@@ -599,9 +586,8 @@ List<MdInline> parseInline(
       i += autoMatch.end;
       continue;
     }
-    final RegExpMatch? bareMatch = RegExp(
-      r'^https?://[^\s，。；：、）】」』]+',
-    ).firstMatch(rest);
+    final RegExpMatch? bareMatch = RegExp(r'^https?://[^\s，。；：、）】」』]+')
+        .firstMatch(rest);
     if (bareMatch != null) {
       flush();
       final String url = bareMatch.group(0)!;
@@ -657,9 +643,7 @@ List<MdInline> parseInline(
       final int end = text.indexOf(r'$', i + 1);
       if (end > i + 1) {
         flush();
-        result.add(
-          MdInline(text: text.substring(i, end + 1), code: true),
-        );
+        result.add(MdInline(text: text.substring(i, end + 1), code: true));
         i = end + 1;
         continue;
       }
@@ -674,7 +658,8 @@ List<MdInline> parseInline(
 
 /// 去掉行内标记的纯文本（目录、摘要用）。
 String plainText(String text, Map<String, String> referenceLinks) {
-  return parseInline(text, referenceLinks)
-      .map((MdInline inline) => inline.text)
-      .join();
+  return parseInline(
+    text,
+    referenceLinks,
+  ).map((MdInline inline) => inline.text).join();
 }

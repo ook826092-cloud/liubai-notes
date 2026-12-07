@@ -6,10 +6,15 @@ import java.util.Date
 import java.util.Locale
 
 // SimpleDateFormat 不是线程安全的，每次现造，不共享实例。
-private fun format(pattern: String, ts: Long): String =
-    SimpleDateFormat(pattern, Locale.CHINA).format(Date(ts))
+private fun format(
+    pattern: String,
+    ts: Long,
+): String = SimpleDateFormat(pattern, Locale.CHINA).format(Date(ts))
 
-private fun sameDay(a: Calendar, b: Calendar): Boolean =
+private fun sameDay(
+    a: Calendar,
+    b: Calendar,
+): Boolean =
     a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
         a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
 

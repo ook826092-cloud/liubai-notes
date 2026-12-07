@@ -21,7 +21,14 @@ class BlocksMarkdownTest {
             )
         val decoded = BlockCodec.decode(BlockCodec.encode(blocks))
         assertEquals(blocks.map { it.type }, decoded?.map { it.type })
-        assertEquals(true, decoded?.first()?.spans?.first()?.bold)
+        assertEquals(
+            true,
+            decoded
+                ?.first()
+                ?.spans
+                ?.first()
+                ?.bold,
+        )
         assertEquals("a1", decoded?.get(1)?.attachmentId)
     }
 

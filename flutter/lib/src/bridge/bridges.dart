@@ -121,9 +121,7 @@ class BrowserBridge {
   }
 
   Future<void> openUrl(String url) async {
-    await _invoke<Object?>(_channel, 'openUrl', <String, Object?>{
-      'url': url,
-    });
+    await _invoke<Object?>(_channel, 'openUrl', <String, Object?>{'url': url});
   }
 
   Future<bool> captureMarkdown({
@@ -139,10 +137,7 @@ class BrowserBridge {
     return ok ?? false;
   }
 
-  Future<bool> saveLink({
-    required String title,
-    required String url,
-  }) async {
+  Future<bool> saveLink({required String title, required String url}) async {
     final bool? ok = await _invoke<bool>(
       _channel,
       'saveLink',
@@ -151,10 +146,7 @@ class BrowserBridge {
     return ok ?? false;
   }
 
-  Future<void> addBookmark({
-    required String title,
-    required String url,
-  }) async {
+  Future<void> addBookmark({required String title, required String url}) async {
     await _invoke<Object?>(_channel, 'addBookmark', <String, Object?>{
       'title': title,
       'url': url,
@@ -207,12 +199,11 @@ class ReaderBridge {
   }
 
   Future<ReaderDocumentData?> getDocument(String noteId) async {
-    final Map<Object?, Object?>? raw =
-        await _invoke<Map<Object?, Object?>>(
-          _channel,
-          'getDocument',
-          <String, Object?>{'noteId': noteId},
-        );
+    final Map<Object?, Object?>? raw = await _invoke<Map<Object?, Object?>>(
+      _channel,
+      'getDocument',
+      <String, Object?>{'noteId': noteId},
+    );
     if (raw == null) {
       return null;
     }
@@ -249,11 +240,7 @@ class ReaderBridge {
     final bool? ok = await _invoke<bool>(
       _channel,
       'exportMarkdown',
-      <String, Object?>{
-        'noteId': noteId,
-        'title': title,
-        'markdown': markdown,
-      },
+      <String, Object?>{'noteId': noteId, 'title': title, 'markdown': markdown},
     );
     return ok ?? false;
   }
@@ -266,19 +253,13 @@ class ReaderBridge {
     final bool? ok = await _invoke<bool>(
       _channel,
       'convertToNote',
-      <String, Object?>{
-        'noteId': noteId,
-        'title': title,
-        'markdown': markdown,
-      },
+      <String, Object?>{'noteId': noteId, 'title': title, 'markdown': markdown},
     );
     return ok ?? false;
   }
 
   Future<void> openLink(String url) async {
-    await _invoke<Object?>(_channel, 'openLink', <String, Object?>{
-      'url': url,
-    });
+    await _invoke<Object?>(_channel, 'openLink', <String, Object?>{'url': url});
   }
 
   Future<void> closePage() async {
@@ -309,8 +290,10 @@ class ThemeBridge {
   final MethodChannel _channel;
 
   Future<LiubaiThemeData?> getTheme() async {
-    final Map<Object?, Object?>? raw =
-        await _invoke<Map<Object?, Object?>>(_channel, 'getTheme');
+    final Map<Object?, Object?>? raw = await _invoke<Map<Object?, Object?>>(
+      _channel,
+      'getTheme',
+    );
     if (raw == null) {
       return null;
     }

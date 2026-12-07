@@ -42,8 +42,10 @@ class BrowserTabState {
 }
 
 /// WebView 构建器。测试时注入假的，避免平台视图。
-typedef BrowserWebViewBuilder =
-    Widget Function(BuildContext context, BrowserTabState tab);
+typedef BrowserWebViewBuilder = Widget Function(
+  BuildContext context,
+  BrowserTabState tab,
+);
 
 class BrowserPage extends StatefulWidget {
   const BrowserPage({
@@ -85,9 +87,7 @@ class _BrowserPageState extends State<BrowserPage> {
   void initState() {
     super.initState();
     _bridge = widget.browserBridge ?? BrowserBridge();
-    _tabs.add(
-      BrowserTabState(id: _nextTabId++, url: widget.initialUrl),
-    );
+    _tabs.add(BrowserTabState(id: _nextTabId++, url: widget.initialUrl));
     _addressController.text = widget.initialUrl;
     unawaited(_loadBookmarks());
   }
@@ -132,9 +132,7 @@ class _BrowserPageState extends State<BrowserPage> {
     });
     final InAppWebViewController? controller = tab.controller;
     if (controller != null) {
-      await controller.loadUrl(
-        urlRequest: URLRequest(url: WebUri(url)),
-      );
+      await controller.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
     }
   }
 
@@ -422,9 +420,7 @@ class _BrowserPageState extends State<BrowserPage> {
     showCupertinoModalPopup<void>(
       context: context,
       builder: (BuildContext sheetContext) {
-        final Brightness brightness = CupertinoTheme.brightnessOf(
-          sheetContext,
-        );
+        final Brightness brightness = CupertinoTheme.brightnessOf(sheetContext);
         return Container(
           height: MediaQuery.sizeOf(sheetContext).height * 0.6,
           decoration: BoxDecoration(
@@ -514,9 +510,7 @@ class _BrowserPageState extends State<BrowserPage> {
     showCupertinoModalPopup<void>(
       context: context,
       builder: (BuildContext sheetContext) {
-        final Brightness brightness = CupertinoTheme.brightnessOf(
-          sheetContext,
-        );
+        final Brightness brightness = CupertinoTheme.brightnessOf(sheetContext);
         return Container(
           height: MediaQuery.sizeOf(sheetContext).height * 0.6,
           decoration: BoxDecoration(
@@ -531,10 +525,7 @@ class _BrowserPageState extends State<BrowserPage> {
                 padding: EdgeInsets.all(16),
                 child: Text(
                   '书签',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
                 ),
               ),
               Expanded(
@@ -572,9 +563,7 @@ class _BrowserPageState extends State<BrowserPage> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          color: LiubaiColors.text(
-                                            brightness,
-                                          ),
+                                          color: LiubaiColors.text(brightness),
                                           fontSize: 16,
                                         ),
                                       ),
@@ -583,8 +572,7 @@ class _BrowserPageState extends State<BrowserPage> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          color:
-                                              LiubaiColors.secondaryText,
+                                          color: LiubaiColors.secondaryText,
                                           fontSize: 13,
                                         ),
                                       ),
@@ -827,13 +815,12 @@ class _BrowserPageState extends State<BrowserPage> {
         });
         unawaited(_refreshNavigationState(tab));
       },
-      onProgressChanged:
-          (InAppWebViewController controller, int progress) {
-            setState(() {
-              tab.progress = progress;
-              tab.loading = progress < 100;
-            });
-          },
+      onProgressChanged: (InAppWebViewController controller, int progress) {
+        setState(() {
+          tab.progress = progress;
+          tab.loading = progress < 100;
+        });
+      },
       onTitleChanged: (InAppWebViewController controller, String? title) {
         if (title != null && title.isNotEmpty) {
           setState(() {
@@ -953,10 +940,7 @@ class _BrowserPageState extends State<BrowserPage> {
         const SizedBox(height: 8),
         const Text(
           '在地址栏输入网址或搜索词。',
-          style: TextStyle(
-            color: LiubaiColors.secondaryText,
-            fontSize: 15,
-          ),
+          style: TextStyle(color: LiubaiColors.secondaryText, fontSize: 15),
         ),
         if (_bookmarks.isNotEmpty) ...<Widget>[
           const SizedBox(height: 32),

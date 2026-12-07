@@ -57,8 +57,7 @@ class _LiubaiAppState extends State<LiubaiApp> {
   void initState() {
     super.initState();
     final String route =
-        widget.initialRoute ??
-        ui.PlatformDispatcher.instance.defaultRouteName;
+        widget.initialRoute ?? ui.PlatformDispatcher.instance.defaultRouteName;
     if (route == LiubaiRoutes.reader) {
       _request = const ReaderRequest('');
     }

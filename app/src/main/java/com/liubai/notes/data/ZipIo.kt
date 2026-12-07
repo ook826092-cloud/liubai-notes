@@ -163,7 +163,10 @@ object ZipIo {
         target: File,
     ): Boolean {
         val parent = target.parentFile ?: return false
-        val relative = parent.canonicalFile.path.removePrefix(root.path).trim(File.separatorChar)
+        val relative =
+            parent.canonicalFile.path
+                .removePrefix(root.path)
+                .trim(File.separatorChar)
         var current = root
         if (relative.isNotEmpty()) {
             for (segment in relative.split(File.separatorChar)) {

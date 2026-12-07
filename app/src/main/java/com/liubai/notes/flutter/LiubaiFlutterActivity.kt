@@ -16,7 +16,6 @@ import io.flutter.embedding.engine.FlutterEngine
  * manifest 注册片段见汇报（本文件不直接改 manifest）。
  */
 class LiubaiFlutterActivity : FlutterActivity() {
-
     companion object {
         const val EXTRA_ROUTE = "liubai_route"
         const val EXTRA_URL = "liubai_url"
@@ -57,8 +56,7 @@ class LiubaiFlutterActivity : FlutterActivity() {
     override fun shouldDestroyEngineWithHost(): Boolean = false
 
     /** 首次执行 Dart 入口时的 route；之后靠桥推送切换。 */
-    override fun getInitialRoute(): String =
-        intent?.getStringExtra(EXTRA_ROUTE) ?: ROUTE_BROWSER
+    override fun getInitialRoute(): String = intent?.getStringExtra(EXTRA_ROUTE) ?: ROUTE_BROWSER
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         // super 负责插件注册（flutter_inappwebview 等），不能省。
@@ -66,7 +64,10 @@ class LiubaiFlutterActivity : FlutterActivity() {
         FlutterBridges.register(flutterEngine, this)
     }
 
-    private fun applyIntent(intent: Intent?, pushToDart: Boolean) {
+    private fun applyIntent(
+        intent: Intent?,
+        pushToDart: Boolean,
+    ) {
         if (intent == null) return
         when (intent.getStringExtra(EXTRA_ROUTE)) {
             ROUTE_READER -> {
@@ -78,6 +79,7 @@ class LiubaiFlutterActivity : FlutterActivity() {
                     }
                 }
             }
+
             else -> {
                 val url = intent.getStringExtra(EXTRA_URL).orEmpty()
                 PendingFlutterRequests.pendingBrowserUrl = url

@@ -43,10 +43,7 @@ class MarkdownBlockView extends StatelessWidget {
     switch (block.type) {
       case MdBlockType.heading:
         return Padding(
-          padding: EdgeInsets.only(
-            top: block.level <= 2 ? 24 : 18,
-            bottom: 8,
-          ),
+          padding: EdgeInsets.only(top: block.level <= 2 ? 24 : 18, bottom: 8),
           child: _InlineText(
             text: block.text,
             referenceLinks: referenceLinks,
@@ -101,9 +98,8 @@ class MarkdownBlockView extends StatelessWidget {
             referenceLinks: referenceLinks,
             onLinkTap: onLinkTap,
             imageResolver: imageResolver,
-            style: _bodyStyle(
-              brightness,
-            ).copyWith(color: LiubaiColors.secondaryText),
+            style: _bodyStyle(brightness)
+                .copyWith(color: LiubaiColors.secondaryText),
           ),
         );
       case MdBlockType.code:
@@ -217,9 +213,8 @@ class MarkdownBlockView extends StatelessWidget {
         width: 22,
         child: Text(
           '${index + 1}.',
-          style: _bodyStyle(
-            brightness,
-          ).copyWith(color: LiubaiColors.secondaryText),
+          style: _bodyStyle(brightness)
+              .copyWith(color: LiubaiColors.secondaryText),
         ),
       );
     } else {
@@ -239,10 +234,7 @@ class MarkdownBlockView extends StatelessWidget {
           : LiubaiColors.text(brightness),
     );
     return Padding(
-      padding: EdgeInsets.only(
-        left: item.indent * 20.0,
-        bottom: 6,
-      ),
+      padding: EdgeInsets.only(left: item.indent * 20.0, bottom: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -686,15 +678,13 @@ class MarkdownImage extends StatelessWidget {
 
   Widget _imageFor(BuildContext context, String pathOrUrl) {
     final Widget image;
-    if (pathOrUrl.startsWith('http://') ||
-        pathOrUrl.startsWith('https://')) {
+    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
       image = Image.network(
         pathOrUrl,
         fit: BoxFit.contain,
-        errorBuilder:
-            (BuildContext context, Object error, StackTrace? stack) {
-              return _placeholder(context, '图片缺失');
-            },
+        errorBuilder: (BuildContext context, Object error, StackTrace? stack) {
+          return _placeholder(context, '图片缺失');
+        },
       );
     } else {
       final String path = pathOrUrl.startsWith('file://')
@@ -703,10 +693,9 @@ class MarkdownImage extends StatelessWidget {
       image = Image.file(
         File(path),
         fit: BoxFit.contain,
-        errorBuilder:
-            (BuildContext context, Object error, StackTrace? stack) {
-              return _placeholder(context, '图片缺失');
-            },
+        errorBuilder: (BuildContext context, Object error, StackTrace? stack) {
+          return _placeholder(context, '图片缺失');
+        },
       );
     }
     return GestureDetector(

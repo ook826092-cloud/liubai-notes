@@ -14,30 +14,39 @@ import android.content.Intent
  * [PendingFlutterRequests]，Dart 拿 noteId 经 ReaderBridge 拉。
  */
 object FlutterPages {
-
     /** 打开浏览器整页。[url] 为空时进起始页（书签列表）。 */
-    fun openBrowser(context: Context, url: String) {
+    fun openBrowser(
+        context: Context,
+        url: String,
+    ) {
         PendingFlutterRequests.pendingBrowserUrl = url
-        val intent = Intent(context, LiubaiFlutterActivity::class.java).apply {
-            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(LiubaiFlutterActivity.EXTRA_ROUTE, LiubaiFlutterActivity.ROUTE_BROWSER)
-            putExtra(LiubaiFlutterActivity.EXTRA_URL, url)
-        }
+        val intent =
+            Intent(context, LiubaiFlutterActivity::class.java).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(LiubaiFlutterActivity.EXTRA_ROUTE, LiubaiFlutterActivity.ROUTE_BROWSER)
+                putExtra(LiubaiFlutterActivity.EXTRA_URL, url)
+            }
         context.startActivity(intent)
     }
 
     /** 打开 Markdown 阅读整页。正文只进暂存表，不进 intent。 */
-    fun openReader(context: Context, noteId: String, title: String, markdown: String) {
+    fun openReader(
+        context: Context,
+        noteId: String,
+        title: String,
+        markdown: String,
+    ) {
         PendingFlutterRequests.putReaderDocument(
             ReaderDocument(noteId = noteId, title = title, markdown = markdown),
         )
         PendingFlutterRequests.pendingReaderNoteId = noteId
-        val intent = Intent(context, LiubaiFlutterActivity::class.java).apply {
-            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(LiubaiFlutterActivity.EXTRA_ROUTE, LiubaiFlutterActivity.ROUTE_READER)
-            putExtra(LiubaiFlutterActivity.EXTRA_NOTE_ID, noteId)
-            putExtra(LiubaiFlutterActivity.EXTRA_TITLE, title)
-        }
+        val intent =
+            Intent(context, LiubaiFlutterActivity::class.java).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(LiubaiFlutterActivity.EXTRA_ROUTE, LiubaiFlutterActivity.ROUTE_READER)
+                putExtra(LiubaiFlutterActivity.EXTRA_NOTE_ID, noteId)
+                putExtra(LiubaiFlutterActivity.EXTRA_TITLE, title)
+            }
         context.startActivity(intent)
     }
 }

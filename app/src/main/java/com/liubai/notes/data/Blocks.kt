@@ -130,26 +130,30 @@ object BlockCodec {
         val typeName = (obj["type"] ?: obj["t"]) as? String ?: return null
         val type = typeOf(typeName) ?: return null
         val text = (obj["text"] ?: obj["x"]) as? String ?: return null
-        val id = when (val rawId = obj["id"]) {
-            null -> UUID.randomUUID().toString()
-            is String -> rawId.ifBlank { return null }
-            else -> return null
-        }
-        val checked = when (val rawChecked = obj["checked"] ?: obj["c"]) {
-            null -> false
-            is Boolean -> rawChecked
-            else -> return null
-        }
-        val indent = when (val rawIndent = obj["indent"] ?: obj["i"]) {
-            null -> 0
-            is Long -> rawIndent.coerceIn(0L, Block.MAX_INDENT.toLong()).toInt()
-            else -> return null
-        }
-        val attachmentId = when (val rawAttachment = if ("attachmentId" in obj) obj["attachmentId"] else obj["a"]) {
-            null -> null
-            is String -> rawAttachment
-            else -> return null
-        }
+        val id =
+            when (val rawId = obj["id"]) {
+                null -> UUID.randomUUID().toString()
+                is String -> rawId.ifBlank { return null }
+                else -> return null
+            }
+        val checked =
+            when (val rawChecked = obj["checked"] ?: obj["c"]) {
+                null -> false
+                is Boolean -> rawChecked
+                else -> return null
+            }
+        val indent =
+            when (val rawIndent = obj["indent"] ?: obj["i"]) {
+                null -> 0
+                is Long -> rawIndent.coerceIn(0L, Block.MAX_INDENT.toLong()).toInt()
+                else -> return null
+            }
+        val attachmentId =
+            when (val rawAttachment = if ("attachmentId" in obj) obj["attachmentId"] else obj["a"]) {
+                null -> null
+                is String -> rawAttachment
+                else -> return null
+            }
         return Block(
             id = id,
             type = type,
@@ -212,13 +216,34 @@ object BlockCodec {
         sb.append('"')
         for (c in text) {
             when (c) {
-                '"' -> sb.append("\\\"")
-                '\\' -> sb.append("\\\\")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
-                '\b' -> sb.append("\\b")
-                '\u000C' -> sb.append("\\f")
+                '"' -> {
+                    sb.append("\\\"")
+                }
+
+                '\\' -> {
+                    sb.append("\\\\")
+                }
+
+                '\n' -> {
+                    sb.append("\\n")
+                }
+
+                '\r' -> {
+                    sb.append("\\r")
+                }
+
+                '\t' -> {
+                    sb.append("\\t")
+                }
+
+                '\b' -> {
+                    sb.append("\\b")
+                }
+
+                '\u000C' -> {
+                    sb.append("\\f")
+                }
+
                 else -> {
                     // 控制字符和代理字符一律 \u 转义：落单代理原样进 SQLite 会和下一个字符拼坏，
                     // 转义后我们自己的解析器能原样读回来。
@@ -306,29 +331,65 @@ private class JsonParser(
         while (pos < src.length) {
             val c = src[pos++]
             when {
-                c == '"' -> return sb.toString()
+                c == '"' -> {
+                    return sb.toString()
+                }
+
                 c == '\\' -> {
                     if (pos >= src.length) return null
                     when (val escaped = src[pos++]) {
-                        '"' -> sb.append('"')
-                        '\\' -> sb.append('\\')
-                        '/' -> sb.append('/')
-                        'b' -> sb.append('\b')
-                        'f' -> sb.append('\u000C')
-                        'n' -> sb.append('\n')
-                        'r' -> sb.append('\r')
-                        't' -> sb.append('\t')
+                        '"' -> {
+                            sb.append('"')
+                        }
+
+                        '\\' -> {
+                            sb.append('\\')
+                        }
+
+                        '/' -> {
+                            sb.append('/')
+                        }
+
+                        'b' -> {
+                            sb.append('\b')
+                        }
+
+                        'f' -> {
+                            sb.append('\u000C')
+                        }
+
+                        'n' -> {
+                            sb.append('\n')
+                        }
+
+                        'r' -> {
+                            sb.append('\r')
+                        }
+
+                        't' -> {
+                            sb.append('\t')
+                        }
+
                         'u' -> {
                             if (pos + 4 > src.length) return null
                             val code = src.substring(pos, pos + 4).toIntOrNull(16) ?: return null
                             sb.append(code.toChar())
                             pos += 4
                         }
-                        else -> return null
+
+                        else -> {
+                            return null
+                        }
                     }
                 }
-                c < ' ' -> return null
-                else -> sb.append(c)
+
+                c < ' ' -> {
+                    return null
+                }
+
+                else -> {
+                    sb.append(c)
+                }
             }
         }
         return null

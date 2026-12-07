@@ -188,9 +188,13 @@ object WebImport {
                 val href = decodeEntities(match.groupValues[1]).trim()
                 val text = decodeEntities(stripTags(match.groupValues[2])).trim()
                 when {
-                    href.startsWith("http://") || href.startsWith("https://") ->
+                    href.startsWith("http://") || href.startsWith("https://") -> {
                         if (text.isBlank() || text == href) href else "[$text]($href)"
-                    else -> text
+                    }
+
+                    else -> {
+                        text
+                    }
                 }
             }
 

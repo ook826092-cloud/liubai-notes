@@ -111,8 +111,12 @@ fun NotesScreen(
             }
         }
     val notes by notesFlow.collectAsStateWithLifecycle(emptyList())
-    val folders by Graph.repo.folders.observeAll().collectAsStateWithLifecycle(emptyList())
-    val counts by Graph.repo.notes.observeCounts().collectAsStateWithLifecycle(emptyList())
+    val folders by Graph.repo.folders
+        .observeAll()
+        .collectAsStateWithLifecycle(emptyList())
+    val counts by Graph.repo.notes
+        .observeCounts()
+        .collectAsStateWithLifecycle(emptyList())
     val countMap = remember(counts) { counts.associate { it.folderId to it.count } }
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
@@ -215,6 +219,7 @@ fun NotesScreen(
     }
 
     val (pinnedNotes, rest) = visible.partition { it.pinned }
+
     fun stampOf(note: NoteEntity): Long = if (sort == NoteSort.CREATED) note.createdAt else note.updatedAt
     val grouped = sort != NoteSort.TITLE
     val today = if (grouped) rest.filter { isToday(stampOf(it)) } else emptyList()
@@ -864,7 +869,9 @@ private fun SelectionCircle(selected: Boolean) {
  */
 @Composable
 fun TrashScreen(onBack: () -> Unit) {
-    val notes by Graph.repo.notes.observeTrash().collectAsStateWithLifecycle(emptyList())
+    val notes by Graph.repo.notes
+        .observeTrash()
+        .collectAsStateWithLifecycle(emptyList())
     var showClearAll by remember { mutableStateOf(false) }
     var pendingPurge by remember { mutableStateOf<NoteEntity?>(null) }
     val palette = LocalIosPalette.current
