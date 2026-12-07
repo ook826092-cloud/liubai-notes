@@ -3,13 +3,13 @@
 /// 多标签、地址栏、前进后退、刷新、进度条、查找页内文字、书签、
 /// 错误页，外加抓取为 Markdown / 保存链接两个入口（回调宿主）。
 /// 视觉换留白色值，组件全 Cupertino（开发文档 5.5）。
-/// WebView 底下还是系统 WebView，flutter_inappwebview 只是皮。
+/// WebView 底下还是系统 WebView，in_app_webview_flutter 只是皮。
 library;
 
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:in_app_webview_flutter/in_app_webview_flutter.dart';
 
 import '../bridge/bridges.dart';
 import '../theme/liubai_theme.dart';

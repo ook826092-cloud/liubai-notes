@@ -12,7 +12,7 @@ dependencies:
   flutter:
     sdk: flutter
   # 浏览器整页的 WebView 皮（开发文档 3.5 / 3.6）。底下还是系统 WebView。
-  flutter_inappwebview: ^6.0.0
+  in_app_webview_flutter: ^1.0.0
   # Flutter 侧唯一网络出口（开发文档 3.2）。不引 dio。
   http: ^1.2.0
 
