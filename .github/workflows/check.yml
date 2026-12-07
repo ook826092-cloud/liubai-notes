@@ -33,6 +33,18 @@ jobs:
         with:
           gradle-version: "9.9.3"
 
+      # app 依赖 project(':flutter')，编 Kotlin 前必须先生成 flutter/.android 工程
+      - name: 装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.9"
+          channel: stable
+          cache: true
+
+      - name: 生成 Flutter Android 工程
+        working-directory: flutter
+        run: flutter pub get
+
       # 秒级，放最前面，最便宜的一道
       - name: 组件库边界
         run: |

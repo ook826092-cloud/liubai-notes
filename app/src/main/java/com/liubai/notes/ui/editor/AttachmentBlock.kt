@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +29,7 @@ import com.liubai.notes.data.AttachmentEntity
 import com.liubai.notes.data.AttachmentStore
 import com.liubai.notes.data.Block
 import com.liubai.notes.data.BlockType
+import com.liubai.notes.flutter.FlutterPages
 import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiContextMenu
 import ui.feice.mochi.basic.MochiItem
@@ -38,10 +40,11 @@ import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
 
 /**
- * 附件块：图片直接铺开，文件是一行卡片。长按出「删除附件」。
+ * 附件块：图片直接铺开，文件是一行卡片。长按出「删除附件」（只删块，取舍见编辑页）。
  *
- * 附件行查不到、或者磁盘上的文件没了（清过库、从别处导进来的空块），就显示「附件已丢失」——
- * 编辑页照常能打开、能删，不会因为一条脏数据整篇打不开。
+ * 附件行查不到、文件没了、网址不是 http/https 时显示缺失态灰块加文件名，
+ * 编辑页照常能打开能删，不因一条脏数据整篇打不开。远程图片只认 http/https，
+ * 其余 scheme 一律不加载、不打开。
  */
 @Composable
 internal fun AttachmentRow(
@@ -54,24 +57,45 @@ internal fun AttachmentRow(
     val styles = MochiTheme.textStyles
     val context = LocalContext.current
     val menuItems = remember { listOf(MochiItem("删除附件", destructive = true)).toImmutableList() }
-    // 网址导入进来的图片不落盘，refValue 就是一个网址，直接交给 Coil 拉
     val isRemote = attachment?.refType == AttachmentStore.REF_URL
-    val file = if (isRemote) null else attachment?.let { AttachmentStore.file(context, it.refValue) }
-    val exists = isRemote || file?.exists() == true
+    val remoteUrl = attachment?.refValue?.takeIf { isRemote && isHttpUrl(it) }
+    val file =
+        if (isRemote) {
+            null
+        } else {
+            attachment?.let { AttachmentStore.fileFor(context, it.refValue) }
+        }
+    val exists = remoteUrl != null || file?.exists() == true
+    val displayName = attachment?.name ?: block.text.ifBlank { "附件" }
 
     MochiContextMenu(items = menuItems, onItemClick = { onRemove() }) {
         if (block.type == BlockType.IMAGE && exists) {
-            AsyncImage(
-                model = if (isRemote) attachment?.refValue else file,
-                contentDescription = attachment?.name,
-                contentScale = ContentScale.FillWidth,
+            // 灰底加文件名垫在图下面：加载中是占位，加载失败就是错误态，不留空白
+            Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .heightIn(min = 160.dp, max = 360.dp)
                         .clip(RoundedCornerShape(12.dp))
+                        .background(MochiDefaults.groupedContainer())
                         .clickable { onOpen() },
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = displayName,
+                    style = styles.footnote,
+                    color = palette.secondaryLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                AsyncImage(
+                    model = remoteUrl ?: file,
+                    contentDescription = displayName,
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                )
+            }
         } else {
             Row(
                 modifier =
@@ -93,7 +117,7 @@ internal fun AttachmentRow(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = attachment?.name ?: block.text.ifBlank { "附件" },
+                        text = displayName,
                         style = styles.body,
                         color = palette.label,
                         maxLines = 1,
@@ -115,6 +139,12 @@ internal fun AttachmentRow(
     }
 }
 
+/** 只放行 http/https：file、intent、javascript 之类的网址附件一律不碰。 */
+internal fun isHttpUrl(url: String): Boolean {
+    val scheme = Uri.parse(url).scheme?.lowercase()
+    return scheme == "http" || scheme == "https"
+}
+
 /** 字节数给人看：不到 1 KB 直接给字节，再往上按 KB / MB 留一位小数。 */
 internal fun formatSize(bytes: Long): String =
     when {
@@ -124,26 +154,56 @@ internal fun formatSize(bytes: Long): String =
     }
 
 /**
- * 用别的应用打开附件。
- *
- * 附件在内部目录，别的应用没有权限直接读，所以走 FileProvider 借一个带读权限的 uri。
- * 没装能开这个类型的应用时 startActivity 会抛，这里吞掉——点不动总比闪退强。
+ * 用别的应用打开附件。网址附件走 Flutter 浏览器整页；本地文件在内部目录，
+ * 别的应用读不了，走 FileProvider 借一个带读权限的 uri 出选择器。
+ * 没装能开这个类型的应用时 startActivity 会抛，吞掉——点不动总比闪退强。
  */
 internal fun openAttachment(
     context: Context,
     attachment: AttachmentEntity,
 ) {
     if (attachment.refType == AttachmentStore.REF_URL) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(attachment.refValue))) }
+        if (isHttpUrl(attachment.refValue)) {
+            runCatching { FlutterPages.openBrowser(context, attachment.refValue) }
+        }
         return
     }
-    val file = AttachmentStore.file(context, attachment.refValue)
+    val file = AttachmentStore.fileFor(context, attachment.refValue) ?: return
     if (!file.exists()) return
-    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+    val uri =
+        runCatching { FileProvider.getUriForFile(context, context.packageName + ".files", file) }
+            .getOrNull() ?: return
     val intent =
         Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, attachment.mime.ifBlank { "application/octet-stream" })
+            setDataAndType(uri, safeMime(attachment.mime))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     runCatching { context.startActivity(Intent.createChooser(intent, "打开方式")) }
+}
+
+/**
+ * 存储的 MIME 是导入数据带来的，不可信：html / svg / apk / 脚本这类能被别的
+ * 应用当代码或安装包执行的类型降级成 octet-stream，空值和畸形值同样降级。
+ */
+internal fun safeMime(mime: String): String {
+    val normalized = mime.substringBefore(';').trim().lowercase()
+    val dangerous =
+        setOf(
+            "text/html",
+            "application/xhtml+xml",
+            "image/svg+xml",
+            "application/vnd.android.package-archive",
+            "text/javascript",
+            "application/javascript",
+            "application/x-javascript",
+            "application/x-sh",
+            "text/x-shellscript",
+            "application/x-msdownload",
+            "application/x-executable",
+        )
+    return if (normalized in dangerous || !normalized.contains('/')) {
+        "application/octet-stream"
+    } else {
+        normalized
+    }
 }

@@ -1,253 +1,249 @@
 package com.liubai.notes.data
 
-import com.liubai.notes.Graph
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.net.HttpURLConnection
-import java.net.URI
+import java.net.InetAddress
 import java.net.URL
-import java.nio.charset.Charset
 import java.util.UUID
 
 /**
- * 网址导入：抓一个网页，把正文拆成块，落成一篇笔记。
- *
- * 不引 HTML 解析库：只认块级标签（h1-h6 / p / li / pre / blockquote / img），
- * 认不出的容器直接跳过。手写扫描够用，也不用为它多背一个依赖和它的许可证。
- *
- * 图片不下载进包：存成 [AttachmentStore.REF_URL] 的附件行，预览时直接拉网址，
- * 导出 zip 时跳过（那时再下载会把导出变成一次爬虫）。
+ * 从网址导入。旧版直接抓任意地址，内网也能打、重定向也不查，
+ * 等于拿用户手机当跳板。这一版规矩：
+ * 只认 http/https；主机解析到内网、回环、链路本地地址一律拒绝；
+ * 手动跟重定向，每一跳都重新校验；响应体有大小上限；只收文本类内容。
  */
 object WebImport {
-    private const val MAX_HTML_BYTES = 2 * 1024 * 1024
-    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) Liubai/0.3"
+    private const val MAX_BYTES = 5L * 1024L * 1024L
+    private const val MAX_REDIRECTS = 5
+    private const val TIMEOUT_MS = 15_000
 
-    private val openTag = Regex("""<(h[1-6]|p|li|pre|blockquote|img)\b([^>]*)>""", RegexOption.IGNORE_CASE)
-    private val anyTag = Regex("""<[^>]*>""")
-    private val dropWhole =
-        Regex(
-            """<(script|style|noscript|svg|iframe)\b.*?</\1>""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        )
-    private val srcAttr = Regex("""\bsrc\s*=\s*["']?([^"'\s>]+)""", RegexOption.IGNORE_CASE)
-    private val titleTag =
-        Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val ogTitle =
-        Regex(
-            """<meta[^>]+property\s*=\s*["']og:title["'][^>]+content\s*=\s*["']([^"']+)["']""",
-            RegexOption.IGNORE_CASE,
-        )
-    private val metaCharset = Regex("""<meta[^>]+charset\s*=\s*["']?([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
-    private val charsetInType = Regex("""charset=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
-    private val numericEntity = Regex("""&#(\d+);""")
-    private val whitespace = Regex("""\s+""")
-
-    /** 把一个网址抓成一篇笔记；网址不对、抓不到、正文是空的就返回 null。 */
     suspend fun importUrl(
+        context: Context,
+        repo: Repository,
         rawUrl: String,
-        folderId: String?,
-    ): NoteEntity? {
-        val url = normalize(rawUrl) ?: return null
-        val html = fetchHtml(url) ?: return null
-        val raw = parseBlocks(pickBody(html), url)
-        if (raw.isEmpty()) return null
-        val title = extractTitle(html) ?: url
-        val noteId = UUID.randomUUID().toString()
-        val entities = mutableListOf<AttachmentEntity>()
-        val blocks =
-            raw.map { block ->
-                if (block.type != BlockType.IMAGE) return@map block
-                val entity =
-                    AttachmentEntity(
+        folderId: String,
+    ): ImportResult =
+        withContext(Dispatchers.IO) {
+            val start = normalize(rawUrl) ?: return@withContext ImportResult(0, 1, "网址不对，只支持 http 和 https")
+            try {
+                val page = fetch(start) ?: return@withContext ImportResult(0, 1, "抓不到这个页面")
+                val parsed = htmlToNote(page, start)
+                repo.saveNote(
+                    NoteEntity(
                         id = UUID.randomUUID().toString(),
-                        noteId = noteId,
-                        kind = "image",
-                        name =
-                            block.text
-                                .substringAfterLast('/')
-                                .substringBefore('?')
-                                .ifBlank { "图片" },
-                        size = 0L,
-                        refType = AttachmentStore.REF_URL,
-                        refValue = block.text,
-                        mime = "image/*",
+                        folderId = folderId,
+                        title = parsed.title,
+                        bodyPlain = BlockCodec.plainText(parsed.blocks),
+                        contentJson = BlockCodec.encode(parsed.blocks),
+                        preview = BlockCodec.previewOf(parsed.blocks),
                         createdAt = System.currentTimeMillis(),
-                    )
-                entities.add(entity)
-                block.copy(attachmentId = entity.id)
+                        updatedAt = System.currentTimeMillis(),
+                        pinned = false,
+                        deletedAt = null,
+                    ),
+                )
+                ImportResult(1, 0, "导入了 1 条备忘录")
+            } catch (e: BlockedException) {
+                ImportResult(0, 1, e.message ?: "这个地址不允许导入")
+            } catch (e: Exception) {
+                ImportResult(0, 1, "导入失败：" + (e.message ?: "未知错误"))
             }
-        val note = Transfer.createNoteFromBlocks(blocks, title, url, folderId, noteId) ?: return null
-        entities.forEach { Graph.attachments.upsert(it) }
-        return note
-    }
+        }
 
-    /** 补上协议头；只认 http / https，别的（file://、javascript:）一律不碰。 */
-    private fun normalize(raw: String): String? {
+    private class BlockedException(
+        message: String,
+    ) : Exception(message)
+
+    private fun normalize(raw: String): URL? {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return null
         val withScheme =
-            if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed else "https://$trimmed"
-        return try {
-            if (URI(withScheme).host.isNullOrBlank()) null else withScheme
-        } catch (_: Exception) {
-            null
-        }
+            if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
+                trimmed
+            } else {
+                "https://$trimmed"
+            }
+        val url = runCatching { URL(withScheme) }.getOrNull() ?: return null
+        if (url.protocol != "http" && url.protocol != "https") return null
+        if (url.host.isNullOrBlank()) return null
+        if (url.userInfo != null) return null
+        return url
     }
 
-    private suspend fun fetchHtml(url: String): String? =
-        withContext(Dispatchers.IO) {
-            var connection: HttpURLConnection? = null
+    /** 主机名解析后逐个地址查，任何一个落进内网就拒绝，防 DNS 指向内网。 */
+    private fun assertPublicHost(url: URL) {
+        val host = url.host ?: throw BlockedException("网址不对")
+        val addresses =
             try {
-                connection =
-                    (URL(url).openConnection() as HttpURLConnection).apply {
-                        instanceFollowRedirects = true
-                        connectTimeout = 15_000
-                        readTimeout = 20_000
-                        setRequestProperty("User-Agent", USER_AGENT)
-                        setRequestProperty("Accept", "text/html,application/xhtml+xml")
-                    }
-                if (connection.responseCode !in 200..299) return@withContext null
-                val bytes = connection.inputStream.use { readLimited(it) }
-                val declared = charsetInType.find(connection.contentType ?: "")?.groupValues?.get(1)
-                val charset = declared ?: metaCharset.find(String(bytes, Charsets.ISO_8859_1))?.groupValues?.get(1)
-                String(bytes, runCatching { Charset.forName(charset ?: "UTF-8") }.getOrDefault(Charsets.UTF_8))
+                InetAddress.getAllByName(host)
             } catch (_: Exception) {
-                null
-            } finally {
-                connection?.disconnect()
+                throw BlockedException("找不到这个网址")
+            }
+        for (address in addresses) {
+            if (
+                address.isLoopbackAddress ||
+                address.isLinkLocalAddress ||
+                address.isSiteLocalAddress ||
+                address.isMulticastAddress ||
+                address.isAnyLocalAddress
+            ) {
+                throw BlockedException("内网地址不允许导入")
             }
         }
-
-    /** 最多读 2 MB：网页再长，正文也就前面这些；不设上限一个巨型页面能把内存吃满。 */
-    private fun readLimited(input: InputStream): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        var total = 0
-        while (total < MAX_HTML_BYTES) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            out.write(buffer, 0, read)
-            total += read
-        }
-        return out.toByteArray()
     }
 
-    /** 正文优先 article，其次 main，再其次 body；都没有能用的就整篇扫。 */
-    private fun pickBody(html: String): String {
-        val cleaned = dropWhole.replace(html, " ")
-        return sequenceOf("article", "main", "body")
-            .mapNotNull { containerOf(cleaned, it) }
-            .firstOrNull { it.contains("<p", ignoreCase = true) || it.contains("<h", ignoreCase = true) }
-            ?: cleaned
-    }
-
-    private fun containerOf(
-        html: String,
-        name: String,
-    ): String? {
-        val open = Regex("""<$name\b[^>]*>""", RegexOption.IGNORE_CASE).find(html) ?: return null
-        val close = html.indexOf("</$name>", open.range.last + 1, ignoreCase = true)
-        if (close < 0) return null
-        return html.substring(open.range.last + 1, close)
-    }
-
-    private fun parseBlocks(
-        html: String,
-        base: String,
-    ): List<Block> {
-        val blocks = mutableListOf<Block>()
-        var cursor = 0
-        while (cursor < html.length) {
-            val match = openTag.find(html, cursor) ?: break
-            cursor = appendBlock(html, match, base, blocks)
-        }
-        return blocks
-    }
-
-    /** 处理一个开标签：能落成块就加进 [out]，返回下一个扫描位置。 */
-    private fun appendBlock(
-        html: String,
-        match: MatchResult,
-        base: String,
-        out: MutableList<Block>,
-    ): Int {
-        val name = match.groupValues[1].lowercase()
-        val attrs = match.groupValues[2]
-        val contentStart = match.range.last + 1
-        if (name == "img") {
-            val src =
-                srcAttr
-                    .find(attrs)
-                    ?.groupValues
-                    ?.get(1)
-                    ?.let { absolute(it, base) }
-            if (src != null) out.add(Block(type = BlockType.IMAGE, text = src))
-            return contentStart
-        }
-        val close = html.indexOf("</$name>", contentStart, ignoreCase = true)
-        if (close < 0) return contentStart
-        val text = clean(html.substring(contentStart, close))
-        if (text.isNotBlank()) {
-            val type =
-                when (name) {
-                    "h1" -> BlockType.HEADING
-                    "h2", "h3" -> BlockType.SUBHEADING
-                    "li" -> BlockType.BULLET
-                    else -> BlockType.BODY
+    private fun fetch(start: URL): String? {
+        var current = start
+        repeat(MAX_REDIRECTS + 1) {
+            assertPublicHost(current)
+            val connection = current.openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            connection.setRequestProperty("User-Agent", "LiubaiNotes/0.3")
+            connection.setRequestProperty("Accept", "text/html,text/plain,text/markdown,*/*;q=0.5")
+            try {
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    val location = connection.getHeaderField("Location") ?: return null
+                    val next = URL(current, location)
+                    if (next.protocol != "http" && next.protocol != "https") {
+                        throw BlockedException("重定向到了不允许的地址")
+                    }
+                    current = next
+                    return@repeat
                 }
-            out.add(Block(type = type, text = text))
+                if (code !in 200..299) return null
+                val contentType = connection.contentType?.lowercase().orEmpty()
+                if (
+                    contentType.isNotEmpty() &&
+                    !contentType.startsWith("text/") &&
+                    !contentType.contains("json") &&
+                    !contentType.contains("xml")
+                ) {
+                    throw BlockedException("这个网址不是文本页面")
+                }
+                val bytes = ByteArrayOutputStream()
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_BYTES) throw BlockedException("页面太大了")
+                        bytes.write(buffer, 0, read)
+                    }
+                }
+                val charset =
+                    Regex("charset=([\\w-]+)", RegexOption.IGNORE_CASE)
+                        .find(contentType)
+                        ?.groupValues
+                        ?.get(1)
+                        ?.let { runCatching { charset(it) }.getOrNull() }
+                        ?: Charsets.UTF_8
+                return String(bytes.toByteArray(), charset)
+            } finally {
+                connection.disconnect()
+            }
         }
-        return close + name.length + 3
+        throw BlockedException("重定向次数太多了")
     }
 
-    private fun extractTitle(html: String): String? {
-        val og =
-            ogTitle
+    private data class ParsedPage(
+        val title: String,
+        val blocks: List<Block>,
+    )
+
+    /** HTML 粗提取：去脚本样式，标题段落转块，链接保留地址。不是 Readability，够存正文。 */
+    private fun htmlToNote(
+        html: String,
+        source: URL,
+    ): ParsedPage {
+        val title =
+            Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
                 .find(html)
                 ?.groupValues
                 ?.get(1)
-                ?.let { clean(it) }
-        if (!og.isNullOrBlank()) return og
-        return titleTag
-            .find(html)
-            ?.groupValues
-            ?.get(1)
-            ?.let { clean(it) }
-            ?.takeIf { it.isNotBlank() }
-    }
+                ?.let { decodeEntities(stripTags(it)).trim() }
+                ?.ifBlank { null }
+                ?: source.host
+                ?: "网址导入"
 
-    /** 标签剥掉、实体还原、空白收成一个空格。 */
-    private fun clean(html: String): String = decodeEntities(anyTag.replace(html, " ")).let { whitespace.replace(it, " ").trim() }
+        var body =
+            html
+                .replace(Regex("<script.*?</script>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
+                .replace(Regex("<style.*?</style>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
+                .replace(Regex("<noscript.*?</noscript>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
 
-    private fun decodeEntities(text: String): String {
-        val named =
-            text
-                .replace("&nbsp;", " ")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'")
-                .replace("&apos;", "'")
-                // &amp; 必须最后解：先解它的话 &amp;lt; 会被解两次，变成一个真的 <
-                .replace("&amp;", "&")
-        return numericEntity.replace(named) { match ->
-            val code = match.groupValues[1].toIntOrNull()
-            if (code != null && code in 1..0x10FFFF) String(Character.toChars(code)) else match.value
+        // 链接先转成 Markdown 形态，地址不丢
+        body =
+            Regex(
+                "<a\\s[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+            ).replace(body) { match ->
+                val href = decodeEntities(match.groupValues[1]).trim()
+                val text = decodeEntities(stripTags(match.groupValues[2])).trim()
+                when {
+                    href.startsWith("http://") || href.startsWith("https://") ->
+                        if (text.isBlank() || text == href) href else "[$text]($href)"
+                    else -> text
+                }
+            }
+
+        val blocks = mutableListOf<Block>()
+        val blockRegex =
+            Regex(
+                "<(h1|h2|h3|h4|p|li|blockquote|pre)[^>]*>(.*?)</\\1>",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+            )
+        for (match in blockRegex.findAll(body)) {
+            val tag = match.groupValues[1].lowercase()
+            val text =
+                decodeEntities(
+                    stripTags(
+                        match.groupValues[2]
+                            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n"),
+                    ),
+                ).trim()
+            if (text.isBlank()) continue
+            val type =
+                when (tag) {
+                    "h1" -> BlockType.HEADING
+                    "h2", "h3" -> BlockType.SUBHEADING
+                    "h4" -> BlockType.SUBTITLE
+                    "li" -> BlockType.BULLET
+                    "pre" -> BlockType.MONOSPACE
+                    else -> BlockType.BODY
+                }
+            text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+                blocks.add(Block(type = type, text = line))
+            }
+            if (blocks.size >= 2000) break
         }
+        if (blocks.isEmpty()) {
+            val text = decodeEntities(stripTags(body)).trim()
+            text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(2000).forEach { line ->
+                blocks.add(Block(text = line))
+            }
+        }
+        blocks.add(Block(text = "来源：$source"))
+        return ParsedPage(title = title.take(120), blocks = blocks)
     }
 
-    /** 相对地址补成绝对地址；data: 之类的不碰。 */
-    private fun absolute(
-        src: String,
-        base: String,
-    ): String? {
-        if (src.startsWith("data:")) return null
-        return try {
-            URI(base).resolve(src.trim()).toString()
-        } catch (_: Exception) {
-            null
-        }
-    }
+    private fun stripTags(html: String): String = html.replace(Regex("<[^>]+>"), " ")
+
+    private fun decodeEntities(text: String): String =
+        text
+            .replace("&nbsp;", " ")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+            .replace(Regex("\\s+"), " ")
 }

@@ -1,6 +1,5 @@
 package com.liubai.notes.ui.settings
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -19,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +45,9 @@ import io.github.robinpcrd.cupertino.icons.outlined.NoteText
 import io.github.robinpcrd.cupertino.icons.outlined.RectanglePortraitAndArrowForward
 import io.github.robinpcrd.cupertino.icons.outlined.SquareAndArrowUp
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -66,17 +66,16 @@ import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
 
 /**
- * 设置页：三个组件库各管一摊。
- * 骨架、顶栏、返回钮、文字用 mochi；分组小标题、卡片、偏好行用 miuix；
- * 图标、开关、分段控件用 compose-cupertino。
- * 颜色全部走 mochi 色板，不自己写死值，miuix 的默认配色（HyperOS 那一套）不参与渲染。
+ * 设置页按组件分工：骨架、顶栏、文字、弹窗用 mochi；
+ * 分组小标题、卡片、偏好行用 miuix；开关、分段控件、SF 图标用 cupertino。
+ * 颜色全部走 mochi 色板。导入导出任务走 Graph.appScope，不绑页面；
+ * 结果用弹窗反馈。整行可点切换开关。
  */
 @OptIn(ExperimentalCupertinoApi::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     val sort by Settings.noteSort.collectAsStateWithLifecycle()
@@ -87,21 +86,33 @@ fun SettingsScreen(onBack: () -> Unit) {
         remember(context) {
             runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull() ?: "0.1.0"
+            }.getOrNull().orEmpty()
         }
 
     var showUrlDialog by remember { mutableStateOf(false) }
     var urlInput by remember { mutableStateOf("") }
-    var importing by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf<String?>(null) }
+
+    fun runTransfer(block: suspend () -> String) {
+        if (busy) return
+        busy = true
+        Graph.appScope.launch {
+            val message =
+                runCatching { block() }
+                    .getOrElse { "没成功，请再试一次" }
+            withContext(Dispatchers.Main) {
+                busy = false
+                feedback = message
+            }
+        }
+    }
 
     val importLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
-                scope.launch {
-                    val note = Transfer.importText(context, uri, DEFAULT_FOLDER_ID)
-                    val message =
-                        if (note != null) "已导入「${note.title}」" else "没导进来：只支持 .md / .txt，或者这个文件读不出来"
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                runTransfer {
+                    Transfer.importText(context, Graph.repo, uri, DEFAULT_FOLDER_ID).message
                 }
             }
         }
@@ -109,10 +120,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val zipImportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
-                scope.launch {
-                    val count = Transfer.importZip(context, uri, DEFAULT_FOLDER_ID)
-                    val message = if (count > 0) "导入了 $count 篇" else "没导进来：这个包里没有 .md / .txt"
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                runTransfer {
+                    Transfer.importZip(context, Graph.repo, uri, DEFAULT_FOLDER_ID).message
                 }
             }
         }
@@ -120,9 +129,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
             if (uri != null) {
-                scope.launch {
-                    val ok = Transfer.exportZip(context, uri)
-                    Toast.makeText(context, if (ok) "导出好了" else "导出失败", Toast.LENGTH_SHORT).show()
+                runTransfer {
+                    Transfer.exportZip(context, Graph.repo, uri).message
                 }
             }
         }
@@ -130,34 +138,29 @@ fun SettingsScreen(onBack: () -> Unit) {
     if (showUrlDialog) {
         MochiDialog(
             visible = true,
-            onDismissRequest = { if (!importing) showUrlDialog = false },
+            onDismissRequest = { if (!busy) showUrlDialog = false },
             title = "从网址导入",
             actions =
                 listOf(
                     MochiDialogAction(
                         label = "取消",
                         role = MochiDialogActionRole.Cancel,
-                        enabled = !importing,
+                        enabled = !busy,
                         onClick = { showUrlDialog = false },
                     ),
                     MochiDialogAction(
-                        label = if (importing) "抓取中…" else "导入",
+                        label = if (busy) "抓取中…" else "导入",
                         role = MochiDialogActionRole.Primary,
-                        enabled = urlInput.isNotBlank() && !importing,
+                        enabled = urlInput.isNotBlank() && !busy,
                         onClick = {
-                            importing = true
-                            scope.launch {
-                                val note = WebImport.importUrl(urlInput, DEFAULT_FOLDER_ID)
-                                importing = false
-                                showUrlDialog = false
-                                urlInput = ""
-                                val message =
-                                    if (note != null) {
-                                        "已导入「${note.title}」"
-                                    } else {
-                                        "没抓到正文：网址不对，或者这个页面要登录才看得见"
-                                    }
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            val url = urlInput.trim()
+                            runTransfer {
+                                val result = WebImport.importUrl(context, Graph.repo, url, DEFAULT_FOLDER_ID)
+                                withContext(Dispatchers.Main) {
+                                    showUrlDialog = false
+                                    urlInput = ""
+                                }
+                                result.message
                             }
                         },
                     ),
@@ -169,6 +172,23 @@ fun SettingsScreen(onBack: () -> Unit) {
                 placeholder = "https://…",
             )
         }
+    }
+
+    feedback?.let { message ->
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { feedback = null },
+            title = "导入导出",
+            message = message,
+            actions =
+                listOf(
+                    MochiDialogAction(
+                        label = "好",
+                        role = MochiDialogActionRole.Primary,
+                        onClick = { feedback = null },
+                    ),
+                ).toImmutableList(),
+        )
     }
 
     MochiCompactTitleScaffold(
@@ -198,10 +218,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                     color = MochiDefaults.groupedContainer(),
                     contentColor = palette.label,
                 ),
-            // miuix 的 Card 有两个重载，不写 onClick 会歧义；传 null 就是不可点的那一个
             onClick = null,
         ) {
-            // 排序方式：标题一行，分段控件占一整行
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SfSymbol(CupertinoIcons.Outlined.ArrowUpArrowDown, palette.yellow)
@@ -238,6 +256,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         onCheckedChange = { Settings.setShowPreview(it) },
                     )
                 },
+                onClick = { Settings.setShowPreview(!showPreview) },
             )
 
             SettingsDivider()
@@ -251,20 +270,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 endActions = {
                     CupertinoSwitch(
                         checked = keepTrash,
-                        onCheckedChange = { enabled ->
-                            Settings.setKeepTrash30Days(enabled)
-                            // 打开的瞬间就把已经过期的清掉，不然开关要等下次启动才生效
-                            if (enabled) {
-                                scope.launch {
-                                    Graph.purgeTrashBefore(
-                                        System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS,
-                                    )
-                                    Graph.noteFts.pruneOrphans()
-                                }
-                            }
-                        },
+                        onCheckedChange = { setKeepTrash(it) },
                     )
                 },
+                onClick = { setKeepTrash(!keepTrash) },
             )
         }
 
@@ -285,12 +294,11 @@ fun SettingsScreen(onBack: () -> Unit) {
         ) {
             ArrowPreference(
                 title = "导入 Markdown",
-                summary = "把 .md 或 .txt 文件变成一篇备忘录，放进「我的备忘录」",
+                summary = if (busy) "处理中…" else "把 .md 或 .txt 文件变成一篇备忘录，放进默认文件夹",
                 titleColor = BasicComponentDefaults.titleColor(color = palette.label),
                 summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
                 startAction = { SfSymbol(CupertinoIcons.Outlined.RectanglePortraitAndArrowForward, palette.yellow) },
-                // 文件管理器多半不认 text/markdown，只能放开全部类型，再按扩展名自己挑
-                onClick = { importLauncher.launch(arrayOf("*/*")) },
+                onClick = { if (!busy) importLauncher.launch(arrayOf("*/*")) },
             )
 
             SettingsDivider()
@@ -301,18 +309,18 @@ fun SettingsScreen(onBack: () -> Unit) {
                 titleColor = BasicComponentDefaults.titleColor(color = palette.label),
                 summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
                 startAction = { MochiIonicon("globe-outline", size = 20.dp, tint = palette.yellow, contentDescription = null) },
-                onClick = { showUrlDialog = true },
+                onClick = { if (!busy) showUrlDialog = true },
             )
 
             SettingsDivider()
 
             ArrowPreference(
                 title = "导入 zip",
-                summary = "一个包里的每篇 md / txt 各变成一篇备忘录，GBK 文件名不会乱码",
+                summary = "一个包里的每篇 md / txt 各变成一篇备忘录",
                 titleColor = BasicComponentDefaults.titleColor(color = palette.label),
                 summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
                 startAction = { SfSymbol(CupertinoIcons.Outlined.RectanglePortraitAndArrowForward, palette.yellow) },
-                onClick = { zipImportLauncher.launch(arrayOf("*/*")) },
+                onClick = { if (!busy) zipImportLauncher.launch(arrayOf("*/*")) },
             )
 
             SettingsDivider()
@@ -323,7 +331,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 titleColor = BasicComponentDefaults.titleColor(color = palette.label),
                 summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
                 startAction = { SfSymbol(CupertinoIcons.Outlined.SquareAndArrowUp, palette.yellow) },
-                onClick = { exportLauncher.launch("留白-导出.zip") },
+                onClick = { if (!busy) exportLauncher.launch("留白-导出.zip") },
             )
         }
 
@@ -344,18 +352,34 @@ fun SettingsScreen(onBack: () -> Unit) {
         ) {
             ArrowPreference(
                 title = "留白",
-                summary = "版本 $version",
+                summary = if (version.isBlank()) "" else "版本 $version",
                 titleColor = BasicComponentDefaults.titleColor(color = palette.label),
                 summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
                 startAction = { SfSymbol(CupertinoIcons.Outlined.NoteText, palette.yellow) },
             )
         }
 
+        Text(
+            text = "备忘录保存在本机；从网址导入时会访问你填写的网址。",
+            style = styles.footnote,
+            color = palette.secondaryLabel,
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
+        )
+
         Spacer(Modifier.height(56.dp))
     }
 }
 
-/** SF Symbols 图标：cupertino 提供矢量，mochi 没有吃 ImageVector 的图标组件，所以用 foundation 的 Image 自己画。 */
+/** 打开保留 30 天的瞬间就清掉已过期的，不等下次进入最近删除。 */
+private fun setKeepTrash(enabled: Boolean) {
+    Settings.setKeepTrash30Days(enabled)
+    if (enabled) {
+        val cutoff = System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS
+        Graph.appScope.launch { Graph.repo.purgeTrash(cutoff) }
+    }
+}
+
+/** SF Symbols 图标：cupertino 给矢量，mochi 没有吃 ImageVector 的图标组件，用 foundation 的 Image 画。 */
 @Composable
 private fun SfSymbol(
     image: ImageVector,
@@ -369,7 +393,7 @@ private fun SfSymbol(
     )
 }
 
-/** 卡片里行与行之间的细线，从左边 16 起，和 iOS 分组列表一样。 */
+/** 卡片里行与行之间的细线，从左边 16 起。 */
 @Composable
 private fun SettingsDivider() {
     val palette = LocalIosPalette.current
