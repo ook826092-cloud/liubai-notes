@@ -16,7 +16,7 @@
 
 | 名字 | 来源 | 版本 | 许可 | 备注 |
 |---|---|---|---|---|
-| sqlite-android（requery 的 fork，编了 FTS5） | `com.github.rikkahub:sqlite-android`（JitPack） | `-80cedc8888-1` | Apache-2.0 | 打进 APK 的是 `libsqlite3x.so` |
+| sqlite-android（requery 的 fork，编了 FTS5） | `com.github.rikkahub:sqlite-android`（JitPack） | `80cedc8888`（锁 commit） | Apache-2.0 | 打进 APK 的是 `libsqlite3x.so` |
 | simple 分词器 | wangfenjin/simple，编译产物取自 rikkahub 仓库 `app/src/main/jniLibs/arm64-v8a/libsimple.so` | 随 rikkahub 那一份（7,591,064 字节） | MIT / GPLv3 双许可 | 预编译二进制，仓库内原样存放，未改动 |
 
 **照抄的代码**：本地搜索的做法（索引表结构、增量维护、查询表达式拼接、落单代理字符处理、SQLite 扩展注册）

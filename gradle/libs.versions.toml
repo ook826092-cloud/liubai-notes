@@ -16,8 +16,11 @@ junit = "4.13.2"
 robolectric = "4.16"
 androidxTestCore = "1.7.0"
 coroutinesTest = "1.10.2"
-# rikkahub fork 的 requery sqlite-android，锁到具体快照版本，不用 -SNAPSHOT（那个每次构建都会变）
-sqliteAndroid = "-80cedc8888-1"
+# rikkahub fork 的 requery sqlite-android。锁到具体 commit：
+# - 不能用 -SNAPSHOT（每次构建都可能换成新的）
+# - 也不能用 -80cedc8888-1：JitPack 只把它当 SNAPSHOT 的解析结果，Gradle 直接当版本会报
+#   "inconsistent module metadata: expected='-80cedc8888-1' found='-SNAPSHOT'"
+sqliteAndroid = "80cedc8888"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
