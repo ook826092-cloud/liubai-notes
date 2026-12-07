@@ -38,8 +38,8 @@ android {
         // 低于 13 只能模拟，每个版本一套降级，维护成本不值。
         minSdk = 33
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 1
+        versionName = "0.3.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -97,6 +97,8 @@ kotlin {
 }
 
 dependencies {
+    // Flutter 整页模块：浏览器与 Markdown 阅读
+    implementation(project(":flutter"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

@@ -1,5 +1,7 @@
 package com.liubai.notes
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.PredictiveBackHandler
@@ -17,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.liubai.notes.data.FolderEntity
 import com.liubai.notes.ui.editor.EditorScreen
 import com.liubai.notes.ui.home.FoldersScreen
 import com.liubai.notes.ui.notes.NotesScreen
@@ -26,20 +29,21 @@ import com.liubai.notes.ui.theme.LiubaiTheme
 import ui.feice.mochi.theme.MochiDefaults
 import kotlin.coroutines.cancellation.CancellationException
 
-/** 新建笔记默认落这里：文件夹页进来新建、深链新建，都进「我的备忘录」。 */
+/** 新建笔记默认落这里：文件夹页新建、深链新建，都进「我的备忘录」。 */
 const val DEFAULT_FOLDER_ID = "inbox"
 
+/** 导航栈里的一页。Flutter 整页（浏览器、阅读模式）是独立 Activity，不进这个栈。 */
 sealed interface Screen {
     data object Folders : Screen
 
     data class Notes(
         val folderId: String?,
-        val folderName: String,
+        val title: String,
     ) : Screen
 
     data class Editor(
         val noteId: String?,
-        val folderId: String?,
+        val folderId: String,
     ) : Screen
 
     data object Trash : Screen
@@ -47,25 +51,52 @@ sealed interface Screen {
     data object Settings : Screen
 }
 
+/** 深链只认这三个动作，scheme 和 host 都严格匹配，其余一律忽略。 */
+private enum class DeepLink {
+    NEW,
+    SEARCH,
+    TRASH,
+}
+
+private fun parseDeepLink(uri: Uri?): DeepLink? {
+    if (uri == null) return null
+    if (uri.scheme != "liubai") return null
+    if (!uri.path.isNullOrEmpty() && uri.path != "/") return null
+    return when (uri.host) {
+        "new" -> DeepLink.NEW
+        "search" -> DeepLink.SEARCH
+        "trash" -> DeepLink.TRASH
+        else -> null
+    }
+}
+
 class MainActivity : ComponentActivity() {
+    // 深链用状态持有：冷启动和热启动（singleTask 的 onNewIntent）走同一条路。
+    // 存整个 Intent 而不是解析结果，同一个深链连点两次也能各触发一次。
+    private var deepLinkIntent by mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val deepLink = intent?.data?.toString()
+        deepLinkIntent = intent
 
         setContent {
             LiubaiTheme {
-                LiubaiRoot(deepLink)
+                LiubaiRoot(deepLinkIntent)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deepLinkIntent = intent
     }
 }
 
 @Composable
-private fun LiubaiRoot(deepLink: String?) {
+private fun LiubaiRoot(deepLinkIntent: Intent?) {
     var stack by remember { mutableStateOf(listOf<Screen>(Screen.Folders)) }
-    // 预测性返回：手指往回拖的时候当前页就跟着缩小、右移，松手才真退，中途划回来就弹回去。
-    // 这是 Android 13 起系统级的返回手势，不是我们自己模拟的。
     var backProgress by remember { mutableStateOf(0f) }
 
     fun push(screen: Screen) {
@@ -76,12 +107,14 @@ private fun LiubaiRoot(deepLink: String?) {
         if (stack.size > 1) stack = stack.dropLast(1)
     }
 
-    LaunchedEffect(deepLink) {
-        when {
-            deepLink == null -> Unit
-            deepLink.endsWith("new") -> push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID))
-            deepLink.endsWith("search") -> push(Screen.Notes(folderId = null, folderName = "搜索"))
-            deepLink.endsWith("trash") -> push(Screen.Trash)
+    // 深链一律压栈不替换：编辑中点桌面快捷方式新建，当前页还在栈里，
+    // 返回就能回去，正在写的内容不丢（离开组合时编辑页自己会落盘）。
+    LaunchedEffect(deepLinkIntent) {
+        when (parseDeepLink(deepLinkIntent?.data)) {
+            DeepLink.NEW -> push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID))
+            DeepLink.SEARCH -> push(Screen.Notes(folderId = null, title = "搜索"))
+            DeepLink.TRASH -> push(Screen.Trash)
+            null -> Unit
         }
     }
 
@@ -89,7 +122,6 @@ private fun LiubaiRoot(deepLink: String?) {
         try {
             progress.collect { backProgress = it.progress }
         } catch (e: CancellationException) {
-            // 手指划回来了，退回去
             backProgress = 0f
             throw e
         }
@@ -113,9 +145,8 @@ private fun LiubaiRoot(deepLink: String?) {
         when (val top = stack.last()) {
             is Screen.Folders -> {
                 FoldersScreen(
-                    onOpenFolder = { push(Screen.Notes(it.id, it.name)) },
-                    // 从搜索结果进编辑页时不带文件夹：编辑页自己会去库里读这条笔记归属哪个文件夹
-                    onOpenNote = { push(Screen.Editor(it, null)) },
+                    onOpenFolder = { folder: FolderEntity -> push(Screen.Notes(folder.id, folder.name)) },
+                    onOpenNote = { noteId: String -> push(Screen.Editor(noteId, DEFAULT_FOLDER_ID)) },
                     onOpenTrash = { push(Screen.Trash) },
                     onOpenSettings = { push(Screen.Settings) },
                     onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) },
@@ -125,13 +156,13 @@ private fun LiubaiRoot(deepLink: String?) {
             is Screen.Notes -> {
                 NotesScreen(
                     folderId = top.folderId,
-                    title = top.folderName,
+                    title = top.title,
                     onBack = { pop() },
-                    onOpenNote = { push(Screen.Editor(it, top.folderId)) },
-                    onOpenFolder = { child -> push(Screen.Notes(child.id, child.name)) },
-                    // 面包屑：点哪一段就回到哪一层。栈里本来就有那一页就截断回去，
-                    // 没有（少见，比如从别的路径绕过来的）就再压一页上去。
-                    onOpenAncestor = { ancestor ->
+                    onOpenNote = { noteId: String ->
+                        push(Screen.Editor(noteId, top.folderId ?: DEFAULT_FOLDER_ID))
+                    },
+                    onOpenFolder = { child: FolderEntity -> push(Screen.Notes(child.id, child.name)) },
+                    onOpenAncestor = { ancestor: FolderEntity? ->
                         if (ancestor == null) {
                             stack = listOf(Screen.Folders)
                         } else {
