@@ -1,0 +1,26 @@
+# 比默认更严一档：类型推断、隐式转换、裸泛型一律拦下来。
+# 目标是和主工程一个标准——编得过不等于写对了。
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  errors:
+    # 占位阶段的 TODO 不算错误
+    todo: ignore
+    # 未使用的 import 直接当错误
+    unused_import: error
+    # 死代码直接当错误
+    dead_code: error
+
+linter:
+  rules:
+    - always_declare_return_types
+    - avoid_print
+    - prefer_const_constructors
+    - prefer_const_declarations
+    - prefer_final_locals
+    - sort_child_properties_last
+    - unawaited_futures

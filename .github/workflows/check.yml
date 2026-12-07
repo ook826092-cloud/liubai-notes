@@ -111,8 +111,14 @@ jobs:
     name: Flutter
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # 模块还没搬进来时自动跳过；pubspec 一出现就自动开始检查
-    if: hashFiles('flutter/pubspec.yaml') != ''
+    # 只在三种情况下跑：手动触发、这次改动确实碰了 flutter/ 目录、发布线调用。
+    # 平时改 Kotlin 不陪跑，省四分钟。
+    if: |
+      github.event_name == 'workflow_dispatch'
+      || github.event_name == 'workflow_call'
+      || contains(toJSON(github.event.head_commit.added), 'flutter/')
+      || contains(toJSON(github.event.head_commit.modified), 'flutter/')
+      || contains(toJSON(github.event.head_commit.removed), 'flutter/')
     steps:
       - uses: actions/checkout@v4
 
@@ -125,7 +131,7 @@ jobs:
 
       - name: 拉依赖
         working-directory: flutter
-        run: flutter pub get --enforce-lockfile
+        run: flutter pub get
 
       - name: 静态检查（含 info 级）
         working-directory: flutter

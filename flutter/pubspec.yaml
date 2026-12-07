@@ -1,0 +1,21 @@
+name: liubai_flutter
+description: 留白的整页模块。只放两件事：浏览器、Markdown 阅读。
+publish_to: 'none'
+version: 0.1.0
+
+# 跟主工程对齐：Flutter 3.44.9 / Dart 3.12.1
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.9'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: false
