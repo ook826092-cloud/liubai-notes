@@ -29,8 +29,12 @@ class SavePolicyFtsTest {
     }
 
     @Test
-    fun fts_query_escapes_quotes() {
-        val query = FtsQuery.build("a\"b")
-        assertTrue(query!!.contains("\"\""))
+    fun fts_query_strips_punctuation_instead_of_matching_it() {
+        // 标点不进索引，留着整串无结果：剔掉后按词查。
+        assertEquals("\"a\"* AND \"b\"*", FtsQuery.build("a\"b"))
+        assertEquals("\"hello\"*", FtsQuery.build("hello!"))
+        assertEquals("\"my\"* AND \"note\"*", FtsQuery.build("my_note"))
+        assertTrue(FtsQuery.build("笔记。")!!.contains("NEAR"))
+        assertNull(FtsQuery.build("。，！"))
     }
 }

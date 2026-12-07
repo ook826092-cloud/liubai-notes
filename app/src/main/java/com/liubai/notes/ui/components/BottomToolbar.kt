@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiBottomToolbar
+import ui.feice.mochi.basic.MochiButtonColors
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
@@ -47,12 +50,27 @@ fun BottomToolbar(
         )
         if (showCreate) {
             Spacer(Modifier.width(10.dp))
-            MochiBarIconButton(onClick = onCreate) {
+            // 黄底黑图标 44dp 圆钮（三屏定稿 1.4），颜色显式传，不靠默认值
+            MochiIconButton(
+                onClick = onCreate,
+                style = MochiButtonStyle.Filled,
+                colors =
+                    MochiButtonColors(
+                        container = palette.yellow,
+                        content = Color.Black,
+                        outline = Color.Transparent,
+                        pressedContainer = Color.Transparent,
+                        glow = palette.yellow.copy(alpha = 0.35f),
+                        disabledContainer = palette.yellow.copy(alpha = 0.4f),
+                        disabledContent = Color.Black.copy(alpha = 0.3f),
+                    ),
+                size = 44.dp,
+            ) {
                 MochiIonicon(
                     name = "create",
                     style = MochiIconStyle.Outline,
                     size = 24.dp,
-                    tint = palette.label,
+                    tint = Color.Black,
                     contentDescription = createDescription,
                 )
             }

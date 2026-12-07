@@ -23,7 +23,11 @@ class BrowserTabState {
   String url;
   String title;
   InAppWebViewController? controller;
-  final FindInteractionController findController = FindInteractionController();
+
+  // 懒创建：测试环境没有 WebView 平台实现，建标签时急切创建会崩。
+  FindInteractionController? _findController;
+  FindInteractionController get findController =>
+      _findController ??= FindInteractionController();
   bool canGoBack = false;
   bool canGoForward = false;
   bool loading = false;
@@ -43,10 +47,8 @@ class BrowserTabState {
 }
 
 /// WebView 构建器。测试时注入假的，避免平台视图。
-typedef BrowserWebViewBuilder = Widget Function(
-  BuildContext context,
-  BrowserTabState tab,
-);
+typedef BrowserWebViewBuilder =
+    Widget Function(BuildContext context, BrowserTabState tab);
 
 class BrowserPage extends StatefulWidget {
   const BrowserPage({
@@ -165,6 +167,9 @@ class _BrowserPageState extends State<BrowserPage> {
     }
     setState(() {
       _tabs.removeAt(index);
+      if (index < _activeIndex) {
+        _activeIndex--;
+      }
       if (_activeIndex >= _tabs.length) {
         _activeIndex = _tabs.length - 1;
       }
@@ -273,6 +278,9 @@ class _BrowserPageState extends State<BrowserPage> {
     }
     if (_isBookmarked) {
       await _bridge.removeBookmark(tab.url);
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _bookmarks = _bookmarks
             .where((BookmarkData bookmark) => bookmark.url != tab.url)
@@ -284,6 +292,9 @@ class _BrowserPageState extends State<BrowserPage> {
         url: tab.url,
       );
       await _bridge.addBookmark(title: bookmark.title, url: bookmark.url);
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _bookmarks = <BookmarkData>[bookmark, ..._bookmarks];
       });
@@ -302,10 +313,15 @@ class _BrowserPageState extends State<BrowserPage> {
     );
     final InAppWebViewController? controller = tab.controller;
     if (controller != null) {
-      final Object? raw = await controller.evaluateJavascript(
-        source: captureExtractionScript,
-      );
-      captured = capturedPageFromJson(raw, fallbackUrl: tab.url);
+      try {
+        final Object? raw = await controller.evaluateJavascript(
+          source: captureExtractionScript,
+        );
+        captured = capturedPageFromJson(raw, fallbackUrl: tab.url);
+      } on Exception {
+        // 脚本抽取失败走 http 退路，不把异常抛给用户。
+        captured = CapturedPage(title: tab.title, url: tab.url, markdown: '');
+      }
     }
     if (captured.isEmpty) {
       captured = await captureViaHttp(tab.url);
@@ -778,9 +794,6 @@ class _BrowserPageState extends State<BrowserPage> {
     Brightness brightness,
     BrowserTabState tab,
   ) {
-    if (tab.errorMessage != null) {
-      return _errorPage(brightness, tab);
-    }
     if (tab.url.isEmpty) {
       return _startPage(brightness);
     }
@@ -788,6 +801,23 @@ class _BrowserPageState extends State<BrowserPage> {
     if (builder != null) {
       return builder(context, tab);
     }
+    // 错误页叠加在 WebView 上，不卸载它：controller 不变野指针，
+    // 重试时还能对同一个 WebView 重新 loadUrl。
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(child: _webView(tab)),
+        if (tab.errorMessage != null)
+          Positioned.fill(
+            child: ColoredBox(
+              color: LiubaiColors.page(brightness),
+              child: _errorPage(brightness, tab),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _webView(BrowserTabState tab) {
     return InAppWebView(
       key: ValueKey<int>(tab.id),
       findInteractionController: tab.findController,

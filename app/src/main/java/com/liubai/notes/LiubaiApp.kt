@@ -13,6 +13,7 @@ import com.liubai.notes.data.Settings
 import com.liubai.notes.data.createNoteFtsTables
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -27,7 +28,10 @@ object Graph {
     lateinit var repo: Repository
         private set
 
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // 单线程串行：保存快照按提交顺序落库，旧快照不会后到盖掉新内容；
+    // 置顶、移动、删除等所有写都走这一条通道，顺序才有保证。
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     fun init(app: Application) {
         appContext = app.applicationContext

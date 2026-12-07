@@ -17,12 +17,19 @@ package com.liubai.notes.data
 object MarkdownCodec {
     private const val ATTACHMENT_SCHEME = "liubai://attachment/"
 
-    private val headingRegex = Regex("^(#{1,6})\\s+(.*)$")
-    private val checkRegex = Regex("^([ \\t]*)[-*+]\\s+\\[([ xX])]\\s*(.*)$")
-    private val bulletRegex = Regex("^([ \\t]*)[-*+]\\s+(.*)$")
-    private val numberRegex = Regex("^([ \\t]*)\\d+[.)]\\s+(.*)$")
-    private val imageRegex = Regex("^!\\[((?:\\\\.|[^\\]])*)]\\(([^\\s()]+)\\)$")
-    private val linkRegex = Regex("^\\[((?:\\\\.|[^\\]])*)]\\(([^\\s()]+)\\)$")
+    // 标记后只吃一个分隔空格，内容自己的前导空格原样保留；空块就是标记加一个空格。
+    private val headingRegex = Regex("^(#{1,6}) (.*)$")
+    private val emptyHeadingRegex = Regex("^(#{1,6})$")
+    private val checkRegex = Regex("^([ \\t]*)[-*+] \\[([ xX])] ?(.*)$")
+    private val bulletRegex = Regex("^([ \\t]*)[-*+] (.*)$")
+    private val emptyBulletRegex = Regex("^([ \\t]*)[-*+]$")
+    private val numberRegex = Regex("^([ \\t]*)\\d+[.)] (.*)$")
+    private val emptyNumberRegex = Regex("^([ \\t]*)\\d+[.)]$")
+
+    // 链接文字的字符类必须排除反斜杠，否则 \\. 和 [^\]] 两种匹配方式在失败时指数回溯，
+    // 一行 ![ 加几十个反斜杠就能卡死导入。
+    private val imageRegex = Regex("^!\\[((?:\\\\.|[^\\\\\\]])*)]\\(([^\\s()]+)\\)$")
+    private val linkRegex = Regex("^\\[((?:\\\\.|[^\\\\\\]])*)]\\(([^\\s()]+)\\)$")
 
     data class Parsed(
         val title: String,
@@ -59,9 +66,13 @@ object MarkdownCodec {
                 }
 
                 BlockType.MONOSPACE -> {
-                    lines.add("```")
+                    // 内容里有反引号串就用更长的围栏，免得内容自己把围栏提前闭合。
+                    val longestRun =
+                        Regex("`+").findAll(block.text).maxOfOrNull { it.value.length } ?: 0
+                    val fence = "`".repeat(maxOf(3, longestRun + 1))
+                    lines.add(fence)
                     lines.add(block.text)
-                    lines.add("```")
+                    lines.add(fence)
                 }
 
                 BlockType.BULLET -> {
@@ -89,7 +100,10 @@ object MarkdownCodec {
                 }
             }
         }
-        return lines.joinToString("\n")
+        val joined = lines.joinToString("\n")
+        // 文末空正文块多补一个换行：导入只剥文件结尾那一层，空块才留得住。
+        val last = blocks.lastOrNull()
+        return if (last != null && last.type == BlockType.BODY && last.text.isEmpty()) joined + "\n" else joined
     }
 
     /**
@@ -109,18 +123,21 @@ object MarkdownCodec {
         var skipSeparatorBlank = false
         var index = 0
         while (index < lines.size) {
-            val line = lines[index].trimEnd()
+            // 行尾空格是内容的一部分，不 trimEnd，导回来才不变样。
+            val line = lines[index]
             index++
             if (skipSeparatorBlank) {
                 skipSeparatorBlank = false
                 if (line.isBlank()) continue
             }
-            // 围栏代码块：闭合了才算等宽块；没闭合说明不是围栏，原样逐行当正文，不吞内容。
-            if (line.trimStart().startsWith("```")) {
+            // 围栏代码块：闭合行必须是整行反引号且不短于开围栏（导出按内容加长过）。
+            // 没闭合说明不是围栏，剩余行全部原样当正文，不重新解释成标题列表。
+            val fenceOpen = fenceLengthOf(line)
+            if (fenceOpen >= 3) {
                 var end = index
-                while (end < lines.size && !lines[end].trimStart().startsWith("```")) end++
+                while (end < lines.size && !isFenceClose(lines[end], fenceOpen)) end++
                 if (end < lines.size) {
-                    val content = lines.subList(index, end).map { it.trimEnd() }
+                    val content = lines.subList(index, end)
                     if (content.isEmpty()) {
                         blocks.add(Block(type = BlockType.MONOSPACE))
                     } else {
@@ -129,13 +146,29 @@ object MarkdownCodec {
                     index = end + 1
                     continue
                 }
+                blocks.add(Block(text = line))
+                while (index < lines.size) {
+                    blocks.add(Block(text = lines[index]))
+                    index++
+                }
+                break
+            }
+            val emptyHeading = emptyHeadingRegex.find(line)
+            if (emptyHeading != null) {
+                when (emptyHeading.groupValues[1].length) {
+                    1 -> blocks.add(Block(type = BlockType.HEADING))
+                    2 -> blocks.add(Block(type = BlockType.SUBHEADING))
+                    4 -> blocks.add(Block(type = BlockType.SUBTITLE))
+                    else -> blocks.add(Block(text = line))
+                }
+                continue
             }
             val heading = headingRegex.find(line)
             if (heading != null) {
                 val level = heading.groupValues[1].length
                 val content = heading.groupValues[2]
                 when {
-                    level == 1 && !titleTaken -> {
+                    level == 1 && !titleTaken && content.isNotBlank() -> {
                         title = parseInline(content).first.trim()
                         titleTaken = true
                         skipSeparatorBlank = true
@@ -144,6 +177,8 @@ object MarkdownCodec {
                     level == 1 -> {
                         blocks.add(inlineBlock(BlockType.HEADING, content))
                     }
+
+                    // 空的 # 已在上面分流，这里 level==1 只剩标题已取或内容为空两种，都算标题块。
 
                     level == 2 -> {
                         blocks.add(inlineBlock(BlockType.SUBHEADING, content))
@@ -157,6 +192,16 @@ object MarkdownCodec {
                         blocks.add(Block(text = line))
                     }
                 }
+                continue
+            }
+            val emptyBullet = emptyBulletRegex.find(line)
+            if (emptyBullet != null) {
+                blocks.add(Block(type = BlockType.BULLET, indent = indentOf(emptyBullet.groupValues[1])))
+                continue
+            }
+            val emptyNumber = emptyNumberRegex.find(line)
+            if (emptyNumber != null) {
+                blocks.add(Block(type = BlockType.NUMBERED, indent = indentOf(emptyNumber.groupValues[1])))
                 continue
             }
             val check = checkRegex.find(line)
@@ -213,12 +258,28 @@ object MarkdownCodec {
             val parsed = parseInline(line)
             blocks.add(Block(text = parsed.first, spans = parsed.second))
         }
-        // 文末的空行是文件结尾的换行，不是一块空正文；中间的空行保留。
-        while (blocks.size > 1 && blocks.last().type == BlockType.BODY && blocks.last().text.isEmpty()) {
+        // 只剥一层：文件结尾的换行多出一块空正文，剥掉它；再往前的空块是真内容，保留。
+        if (blocks.size > 1 && blocks.last().type == BlockType.BODY && blocks.last().text.isEmpty()) {
             blocks.removeAt(blocks.lastIndex)
         }
         if (blocks.isEmpty()) blocks.add(Block())
         return Parsed(title = title, blocks = blocks)
+    }
+
+    /** 开围栏的反引号个数：行首至少三个反引号才算，后面可以跟语言名。不是围栏返回 0。 */
+    private fun fenceLengthOf(line: String): Int {
+        val trimmed = line.trimStart()
+        val run = trimmed.takeWhile { it == '`' }.length
+        return if (run >= 3) run else 0
+    }
+
+    /** 闭合行：整行只有反引号（可带首尾空白）且个数不短于开围栏。 */
+    private fun isFenceClose(
+        line: String,
+        openLength: Int,
+    ): Boolean {
+        val trimmed = line.trim()
+        return trimmed.length >= openLength && trimmed.all { it == '`' }
     }
 
     private fun inlineBlock(
@@ -252,8 +313,8 @@ object MarkdownCodec {
         image: Boolean,
     ): String {
         val id = block.attachmentId
-        // 没有附件 id 就写文字原样，绝不写空 id 的假链接，导回来也还是这行字。
-        if (id.isNullOrBlank()) return block.text
+        // 没有附件 id 就写文字原样（行首像构造就转义），绝不写空 id 的假链接。
+        if (id.isNullOrBlank()) return protectLineStart(escapeInline(block.text))
         val name = escapeLinkText(block.text)
         val target = ATTACHMENT_SCHEME + encodeId(id)
         return if (image) "![$name]($target)" else "[$name]($target)"
@@ -351,9 +412,12 @@ object MarkdownCodec {
         if (line.isEmpty()) return line
         val looksLikeConstruct =
             headingRegex.containsMatchIn(line) ||
+                emptyHeadingRegex.containsMatchIn(line) ||
                 checkRegex.containsMatchIn(line) ||
                 bulletRegex.containsMatchIn(line) ||
+                emptyBulletRegex.containsMatchIn(line) ||
                 numberRegex.containsMatchIn(line) ||
+                emptyNumberRegex.containsMatchIn(line) ||
                 line.trimStart().startsWith("```") ||
                 imageRegex.containsMatchIn(line.trim()) ||
                 linkRegex.containsMatchIn(line.trim())
@@ -486,7 +550,10 @@ object MarkdownCodec {
             val closed: Boolean,
         )
 
-        fun parse(stop: String?): Result {
+        fun parse(
+            stop: String?,
+            depth: Int = 0,
+        ): Result {
             val sb = StringBuilder()
             val spans = mutableListOf<SpanMark>()
             while (pos < src.length) {
@@ -504,10 +571,11 @@ object MarkdownCodec {
                 if (marker != null && marker != stop) {
                     val afterMarker = pos + marker.length
                     val opensCleanly = afterMarker < src.length && !src[afterMarker].isWhitespace()
-                    if (opensCleanly) {
+                    // 深度上限：交替标记能把递归顶到爆栈，超限后标记当普通文字。
+                    if (opensCleanly && depth < MAX_DEPTH) {
                         val saved = pos
                         pos = afterMarker
-                        val inner = parse(stop = marker)
+                        val inner = parse(stop = marker, depth = depth + 1)
                         if (inner.closed && inner.text.isNotEmpty()) {
                             val start = sb.length
                             sb.append(inner.text)
@@ -549,7 +617,8 @@ object MarkdownCodec {
             }
 
         private companion object {
-            const val ESCAPABLE = "\\`*_~#[]().-+>"
+            const val ESCAPABLE = "\\`*_~#[]().-+>!"
+            const val MAX_DEPTH = 64
         }
     }
 }

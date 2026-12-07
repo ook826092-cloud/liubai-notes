@@ -39,6 +39,10 @@ Widget _wrap(Widget child) {
 
 void main() {
   testWidgets('阅读器渲染标题、列表、清单、代码块、表格', (WidgetTester tester) async {
+    // 列表懒加载，公式在文末；把视口拉高让全部块都建出来。
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       _wrap(const MarkdownReaderPage(title: '测试文档', markdown: _sample)),
     );
@@ -75,7 +79,9 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.textContaining('例子'));
+    // 点在「例子」两个字上（整段文本中心不在链接跨度内）。
+    final Offset topLeft = tester.getTopLeft(find.textContaining('例子'));
+    await tester.tapAt(topLeft + const Offset(30, 10));
     await tester.pump();
     expect(tapped, 'https://example.com');
   });

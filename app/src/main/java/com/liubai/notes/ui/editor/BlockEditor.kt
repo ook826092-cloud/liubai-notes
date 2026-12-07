@@ -66,6 +66,13 @@ import ui.feice.mochi.ios.LocalIosPalette
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
 
+/**
+ * 块首零宽哨兵：多数软键盘删字走输入连接、不发按键事件，光标在块首按退格时
+ * 文本不变、回调不触发。给每块文字前垫一个零宽字符，退格先删掉它，
+ * 回调里发现哨兵没了就知道是块首退格。哨兵不进数据层、不显示。
+ */
+private const val SENTINEL = "\u200B"
+
 /** 缩进上限：再深在手机上没法看。 */
 internal const val MAX_INDENT = 3
 
@@ -115,21 +122,21 @@ internal fun BlockRow(
             else -> styles.body.copy(color = baseColor)
         }
 
-    var field by remember(block.id) { mutableStateOf(TextFieldValue(block.text)) }
+    var field by remember(block.id) { mutableStateOf(TextFieldValue(SENTINEL + block.text, TextRange(1))) }
     val requester = remember { FocusRequester() }
 
     // 外部改了文字（撤销、拆分、合并）就同步进输入框；自己打字时两者相等，不打扰光标
     LaunchedEffect(block.text) {
-        if (field.text != block.text) {
-            val cursor = field.selection.start.coerceIn(0, block.text.length)
-            field = TextFieldValue(block.text, TextRange(cursor))
+        if (field.text.removePrefix(SENTINEL) != block.text) {
+            val cursor = (field.selection.start - 1).coerceIn(0, block.text.length)
+            field = TextFieldValue(SENTINEL + block.text, TextRange(cursor + 1))
         }
     }
 
     LaunchedEffect(focusRequest) {
         if (focusRequest) {
             val cursor = (focusCursor ?: block.text.length).coerceIn(0, block.text.length)
-            field = TextFieldValue(block.text, TextRange(cursor))
+            field = TextFieldValue(SENTINEL + block.text, TextRange(cursor + 1))
             try {
                 requester.requestFocus()
             } catch (_: IllegalStateException) {
@@ -142,9 +149,22 @@ internal fun BlockRow(
     val transformation =
         remember(block.spans, highlights, currentHighlight, palette) {
             VisualTransformation { text ->
+                // 显示时剥掉哨兵，偏移映射整体错一位
                 TransformedText(
-                    text = annotateBlock(text.text, block.spans, highlights, currentHighlight, palette.yellow),
-                    offsetMapping = OffsetMapping.Identity,
+                    text =
+                        annotateBlock(
+                            text.text.removePrefix(SENTINEL),
+                            block.spans,
+                            highlights,
+                            currentHighlight,
+                            palette.yellow,
+                        ),
+                    offsetMapping =
+                        object : OffsetMapping {
+                            override fun originalToTransformed(offset: Int): Int = (offset - 1).coerceAtLeast(0)
+
+                            override fun transformedToOriginal(offset: Int): Int = offset + 1
+                        },
                 )
             }
         }
@@ -198,11 +218,36 @@ internal fun BlockRow(
             value = field,
             onValueChange = { value ->
                 if (!enabled) return@BasicTextField
+                if (!value.text.startsWith(SENTINEL)) {
+                    // 哨兵被删 = 光标在块首按了退格（软键盘不发按键事件，靠这个感知）。
+                    // 恢复哨兵原样，合并/退标记交给上层。
+                    if (value.text.length < field.text.length) {
+                        field = TextFieldValue(SENTINEL + block.text, TextRange(1))
+                        onBackspaceAtStart()
+                    } else {
+                        // 粘贴等把哨兵冲掉但文字变长：补回哨兵，按普通输入处理
+                        val clean = value.text.replace(SENTINEL, "")
+                        field =
+                            TextFieldValue(
+                                SENTINEL + clean,
+                                TextRange((value.selection.start + 1).coerceIn(1, clean.length + 1)),
+                            )
+                        if (clean.contains('\n')) {
+                            onSplit(clean)
+                        } else if (clean != block.text) {
+                            onTextChange(clean)
+                        }
+                    }
+                    return@BasicTextField
+                }
                 field = value
-                onSelectionChange(value.selection.start until value.selection.end)
+                val clean = value.text.removePrefix(SENTINEL)
+                onSelectionChange(
+                    (value.selection.start - 1).coerceAtLeast(0) until (value.selection.end - 1).coerceAtLeast(0),
+                )
                 when {
-                    value.text.contains('\n') -> onSplit(value.text)
-                    value.text != block.text -> onTextChange(value.text)
+                    clean.contains('\n') -> onSplit(clean)
+                    clean != block.text -> onTextChange(clean)
                 }
             },
             modifier =
@@ -212,11 +257,14 @@ internal fun BlockRow(
                     .onFocusChanged {
                         if (it.isFocused) {
                             onFocused()
-                            onSelectionChange(field.selection.start until field.selection.end)
+                            onSelectionChange(
+                                (field.selection.start - 1).coerceAtLeast(0) until
+                                    (field.selection.end - 1).coerceAtLeast(0),
+                            )
                         }
                     }.onPreviewKeyEvent { event ->
-                        // 硬件键盘（及多数软键盘的删除键事件）：块首退格交给上层合并/退标记
-                        val atStart = field.selection.start == 0 && field.selection.end == 0
+                        // 硬件键盘：光标在哨兵后（块首）退格交给上层；软键盘走哨兵删除那条路
+                        val atStart = field.selection.start == 1 && field.selection.end == 1
                         if (enabled && event.type == KeyEventType.KeyDown && event.key == Key.Backspace && atStart) {
                             onBackspaceAtStart()
                             true
@@ -397,7 +445,10 @@ internal fun adjustSpans(
         .filter { it.start < it.end }
 }
 
-/** 拆块时把 span 按拆分点切开：前半留原块，后半平移到新块坐标。 */
+/**
+ * 拆块时把 span 按拆分点切开：[at] 是换行符下标，前半留原块（到 [at] 为止），
+ * 后半从换行符之后（[at] + 1）起平移到新块坐标，少一位样式就整体右移。
+ */
 internal fun splitSpans(
     spans: List<SpanMark>,
     at: Int,
@@ -410,13 +461,14 @@ internal fun splitSpans(
                 span.copy(end = span.end.coerceAtMost(at)).takeIf { it.start < it.end }
             }
         }
+    val tailStart = at + 1
     val tail =
         spans.mapNotNull { span ->
-            if (span.end <= at) {
+            if (span.end <= tailStart) {
                 null
             } else {
                 span
-                    .copy(start = (span.start - at).coerceAtLeast(0), end = span.end - at)
+                    .copy(start = (span.start - tailStart).coerceAtLeast(0), end = span.end - tailStart)
                     .takeIf { it.start < it.end }
             }
         }

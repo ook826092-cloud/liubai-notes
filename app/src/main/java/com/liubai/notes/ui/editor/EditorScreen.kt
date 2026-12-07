@@ -2,6 +2,7 @@ package com.liubai.notes.ui.editor
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -32,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +74,7 @@ import com.liubai.notes.data.Transfer
 import com.liubai.notes.flutter.FlutterPages
 import com.liubai.notes.ui.formatDateLine
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -168,6 +171,8 @@ fun EditorScreen(
     // 新建没东西可读，直接可编辑；已有笔记读完前 loaded 为假，输入区不渲染
     var loaded by remember(id) { mutableStateOf(isNew) }
     var gone by remember(id) { mutableStateOf(false) }
+    var loadFailed by remember(id) { mutableStateOf(false) }
+    var showSaveError by remember(id) { mutableStateOf(false) }
     var dirty by remember(id) { mutableStateOf(false) }
     var deleted by remember(id) { mutableStateOf(false) }
     // 新笔记一旦落过库就不再算「新」：之后清空也要把清空存下去
@@ -234,14 +239,50 @@ fun EditorScreen(
         return entity
     }
 
+    // 每次重组把待存快照捕获进普通持有者（不写状态、不触发重组），
+    // onDispose 只用这份已捕获的快照，绝不在销毁时读活状态——
+    // 深链压栈替换组合时活状态可能已经是新页的了。
+    val pendingSnapshot =
+        remember(id) {
+            object {
+                var entity: NoteEntity? = null
+                var allowCreate: Boolean = false
+            }
+        }
+    SideEffect {
+        pendingSnapshot.allowCreate = !persisted
+        pendingSnapshot.entity = captureEntity(touchState = false)
+    }
+
+    fun launchSave(
+        entity: NoteEntity,
+        allowCreate: Boolean,
+    ) {
+        Graph.appScope.launch {
+            try {
+                Graph.repo.saveNote(entity, allowCreate = allowCreate)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    // 没存上就把 dirty 还回去并提示，用户能重试，不静默丢改动
+                    dirty = true
+                    showSaveError = true
+                    Toast.makeText(context, "没能保存", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     fun saveNow(touchState: Boolean = true) {
+        val allowCreate = !persisted
         val entity = captureEntity(touchState) ?: return
-        Graph.appScope.launch { Graph.repo.saveNote(entity) }
+        launchSave(entity, allowCreate)
     }
 
     // 离开页面是最后一次落盘机会；系统返回手势、深链压栈都走这里
     DisposableEffect(id) {
-        onDispose { saveNow(touchState = false) }
+        onDispose { pendingSnapshot.entity?.let { launchSave(it, pendingSnapshot.allowCreate) } }
     }
 
     // 切后台立刻落盘，不等防抖：进程可能在后台被杀
@@ -258,7 +299,16 @@ fun EditorScreen(
     // 已有笔记：读完才放行编辑；查不到或已删除就提示并返回，绝不拿空内容复活它
     LaunchedEffect(id) {
         if (isNew) return@LaunchedEffect
-        val note = Graph.repo.notes.byId(id)
+        val note =
+            try {
+                Graph.repo.notes.byId(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 读库失败不能崩、也不能停在「加载中…」：提示后返回，原文不动
+                loadFailed = true
+                return@LaunchedEffect
+            }
         if (note == null || note.deletedAt != null) {
             gone = true
             return@LaunchedEffect
@@ -285,15 +335,14 @@ fun EditorScreen(
         }
     }
 
-    LaunchedEffect(loaded, isNew) {
-        if (loaded && isNew) {
-            try {
-                titleFocus.requestFocus()
-            } catch (_: IllegalStateException) {
-                // 还没上树就请求焦点会抛，忽略
-            }
+    LaunchedEffect(loadFailed) {
+        if (loadFailed) {
+            Toast.makeText(context, "没能打开这条备忘录", Toast.LENGTH_SHORT).show()
+            onBack()
         }
     }
+
+    // 新建不自动聚焦、不弹键盘（界面规格 4.3），用户点哪写哪。
 
     // 防抖保存：停手 400ms 落一次
     LaunchedEffect(title, blocks, targetFolder, pinned, loaded, dirty) {
@@ -505,6 +554,21 @@ fun EditorScreen(
         kind: String,
     ) {
         Graph.appScope.launch {
+            // 先查大小再拷贝：超限直接报「太大了」，不拷贝完再扔、也不误报读不了
+            val declaredSize =
+                runCatching {
+                    Graph.appContext.contentResolver
+                        .query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                        ?.use { cursor ->
+                            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
+                        } ?: 0L
+                }.getOrDefault(0L)
+            if (declaredSize > MAX_ATTACHMENT_BYTES) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "文件太大了，最大 50 MB", Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
             val stored = AttachmentStore.copyIn(Graph.appContext, uri)
             if (stored == null) {
                 withContext(Dispatchers.Main) {
@@ -512,9 +576,13 @@ fun EditorScreen(
                 }
                 return@launch
             }
-            if (stored.size > MAX_ATTACHMENT_BYTES) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "文件太大了，最大 50 MB", Toast.LENGTH_SHORT).show()
+            if (stored.size > MAX_ATTACHMENT_BYTES || deleted) {
+                // 超限或拷贝期间笔记已删：删掉刚拷的文件，不留孤儿
+                AttachmentStore.delete(Graph.appContext, stored.key)
+                if (!deleted) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "文件太大了，最大 50 MB", Toast.LENGTH_SHORT).show()
+                    }
                 }
                 return@launch
             }
@@ -551,9 +619,22 @@ fun EditorScreen(
                     dirty = true
                     captureEntity(touchState = true)
                 }
-            if (noteSnapshot != null) Graph.repo.saveNote(noteSnapshot)
-            // 拷贝期间笔记被删了就别再写附件行，免得指向已删笔记
-            if (!deleted) Graph.repo.addAttachment(entity)
+            try {
+                if (noteSnapshot != null) Graph.repo.saveNote(noteSnapshot, allowCreate = true)
+                // 拷贝期间笔记被删了就别再写附件行，文件也一并删掉不留孤儿
+                if (deleted) {
+                    AttachmentStore.delete(Graph.appContext, stored.key)
+                } else {
+                    Graph.repo.addAttachment(entity)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                AttachmentStore.delete(Graph.appContext, stored.key)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "附件没能插入", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 
@@ -708,16 +789,16 @@ fun EditorScreen(
                 MochiIonicon(name = "chevron-back", size = 22.dp, tint = palette.yellow, contentDescription = "返回")
             }
             Spacer(Modifier.weight(1f))
-            MochiBarIconButton(onClick = { undo() }, enabled = loaded && history.isNotEmpty()) {
-                MochiIonicon(
-                    name = "arrow-undo-outline",
-                    size = 20.dp,
-                    tint = palette.yellow,
-                    contentDescription = "撤销",
-                )
-            }
-            Spacer(Modifier.width(6.dp))
+            // 撤销、分享、更多合成一个胶囊组，右边只留完成圆，不许独立圆并排（三屏定稿 0.1）
             MochiBarGroup {
+                MochiBarGroupItem(onClick = { if (loaded && history.isNotEmpty()) undo() }) {
+                    MochiIonicon(
+                        name = "arrow-undo-outline",
+                        size = 20.dp,
+                        tint = palette.yellow,
+                        contentDescription = "撤销",
+                    )
+                }
                 MochiBarGroupItem(onClick = { if (loaded) share() }) {
                     MochiIonicon(name = "share-outline", size = 20.dp, tint = palette.yellow, contentDescription = "分享")
                 }
@@ -819,7 +900,14 @@ fun EditorScreen(
             // 加载完成前不渲染任何输入框，杜绝拿空内容覆盖原文
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (gone) "这条备忘录已不存在" else "加载中…",
+                    text =
+                        if (gone) {
+                            "这条备忘录已不存在"
+                        } else if (loadFailed) {
+                            "没能打开这条备忘录"
+                        } else {
+                            "加载中…"
+                        },
                     style = styles.body,
                     color = palette.secondaryLabel,
                 )
@@ -827,7 +915,7 @@ fun EditorScreen(
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
             ) {
                 item(key = "header") {
                     Column {
@@ -925,6 +1013,31 @@ fun EditorScreen(
         }
     }
 
+    if (showSaveError) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { showSaveError = false },
+            title = "没能保存",
+            message = "改动还没存上，留在此页重试。",
+            actions =
+                listOf(
+                    MochiDialogAction(
+                        label = "留在此页",
+                        role = MochiDialogActionRole.Cancel,
+                        onClick = { showSaveError = false },
+                    ),
+                    MochiDialogAction(
+                        label = "重试",
+                        role = MochiDialogActionRole.Primary,
+                        onClick = {
+                            showSaveError = false
+                            saveNow()
+                        },
+                    ),
+                ).toImmutableList(),
+        )
+    }
+
     if (showMove) {
         MoveFolderDialog(
             currentFolderId = targetFolder,
@@ -933,9 +1046,13 @@ fun EditorScreen(
                 showMove = false
                 if (picked != targetFolder) {
                     targetFolder = picked
-                    dirty = true
-                    // 改完归属立刻保存，不等防抖；空白新笔记则等它有内容时带着新归属落库
-                    saveNow()
+                    if (persisted) {
+                        // 已落库笔记的归属以库里为准，移动走专用方法，不靠保存快照
+                        Graph.appScope.launch { Graph.repo.moveNotes(listOf(id), picked) }
+                    } else {
+                        dirty = true
+                        saveNow()
+                    }
                 }
             },
         )
@@ -1145,7 +1262,7 @@ private fun MoveFolderDialog(
     }
 }
 
-/** 顶栏右上角的「完成」：黄色实心圆，白勾。收键盘并返回。 */
+/** 顶栏右上角的「完成」：黄色实心圆，黑勾（三屏定稿 3.2）。收键盘并返回。 */
 @Composable
 private fun DoneButton(onClick: () -> Unit) {
     val palette = LocalIosPalette.current
@@ -1153,12 +1270,12 @@ private fun DoneButton(onClick: () -> Unit) {
         remember(palette) {
             MochiButtonColors(
                 container = palette.yellow,
-                content = Color.White,
+                content = Color.Black,
                 outline = Color.Transparent,
                 pressedContainer = Color.Transparent,
-                glow = Color.White.copy(alpha = 0.35f),
+                glow = palette.yellow.copy(alpha = 0.35f),
                 disabledContainer = palette.yellow.copy(alpha = 0.4f),
-                disabledContent = Color.White.copy(alpha = 0.3f),
+                disabledContent = Color.Black.copy(alpha = 0.3f),
             )
         }
 
@@ -1168,7 +1285,7 @@ private fun DoneButton(onClick: () -> Unit) {
         colors = colors,
         size = 44.dp,
     ) {
-        MochiIonicon(name = "checkmark", size = 18.dp, tint = Color.White, contentDescription = "完成")
+        MochiIonicon(name = "checkmark", size = 17.dp, tint = Color.Black, contentDescription = "完成")
     }
 }
 

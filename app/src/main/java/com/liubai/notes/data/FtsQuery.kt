@@ -21,9 +21,15 @@ object FtsQuery {
         input: String,
         asciiQuery: (String) -> String,
     ): String? {
+        // 标点符号 simple 分词器不索引，留着会让整串查询无结果（搜「笔记。」「hello!」全零命中），
+        // 先把标点换成空格再分段；剔完只剩标点的输入自然返回 null。
+        val cleaned =
+            buildString(input.length) {
+                for (c in input) append(if (c.isSearchable()) c else ' ')
+            }
         val terms =
             runRegex
-                .findAll(input)
+                .findAll(cleaned)
                 .mapNotNull { match ->
                     val text = match.value
                     val term = if (text.first().isAsciiLetterOrDigit()) asciiQuery(text) else nearQuery(text)
@@ -65,4 +71,13 @@ object FtsQuery {
     }
 
     private fun Char.isAsciiLetterOrDigit(): Boolean = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
+
+    /** 字母、数字、组合记号和空白可搜，其余（标点、符号、emoji）一律当分隔符。 */
+    private fun Char.isSearchable(): Boolean {
+        if (isWhitespace() || isLetterOrDigit()) return true
+        val type = Character.getType(this)
+        return type == Character.NON_SPACING_MARK.toInt() ||
+            type == Character.COMBINING_SPACING_MARK.toInt() ||
+            type == Character.ENCLOSING_MARK.toInt()
+    }
 }

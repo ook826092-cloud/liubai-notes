@@ -120,7 +120,7 @@ class MarkdownDocument {
 }
 
 final RegExp _referenceDef = RegExp(
-  r'^\s{0,3}\[([^\]]+)\]:\s*(\S+)(?:\s+["(].*)?\s*$',
+  r'^\s{0,3}\[([^\]^][^\]]*)\]:\s*(\S+)(?:\s+["(].*)?\s*$',
 );
 final RegExp _heading = RegExp(r'^(#{1,6})\s+(.*?)\s*#*\s*$');
 final RegExp _divider = RegExp(r'^\s{0,3}([-*_])(\s*\1){2,}\s*$');
@@ -143,7 +143,22 @@ MarkdownDocument parseMarkdown(String source) {
   // 第一遍：引用式链接定义全篇收集（开发文档 7.3），定义行不渲染。
   final Map<String, String> references = <String, String>{};
   final Set<int> definitionLines = <int>{};
+  String? fenceMarker;
   for (int i = 0; i < lines.length; i++) {
+    final RegExpMatch? fence = _fence.firstMatch(lines[i]);
+    if (fence != null) {
+      final String marker = fence.group(1)!;
+      if (fenceMarker == null) {
+        fenceMarker = marker;
+      } else if (marker.startsWith(fenceMarker[0]) &&
+          marker.length >= fenceMarker.length) {
+        fenceMarker = null;
+      }
+      continue;
+    }
+    if (fenceMarker != null) {
+      continue; // 代码块里的同形行不是引用定义。
+    }
     final RegExpMatch? match = _referenceDef.firstMatch(lines[i]);
     if (match != null) {
       references[match.group(1)!.trim().toLowerCase()] = match.group(2)!;
@@ -251,18 +266,18 @@ MarkdownDocument parseMarkdown(String source) {
         i + 1 < lines.length &&
         _tableDivider.hasMatch(lines[i + 1])) {
       final List<String> headers = _splitTableRow(line);
-      final List<MdTableAlign> aligns = _splitTableRow(lines[i + 1])
-          .map((String cell) {
-            final String trimmed = cell.trim();
-            if (trimmed.startsWith(':') && trimmed.endsWith(':')) {
-              return MdTableAlign.center;
-            }
-            if (trimmed.endsWith(':')) {
-              return MdTableAlign.right;
-            }
-            return MdTableAlign.left;
-          })
-          .toList();
+      final List<MdTableAlign> aligns = _splitTableRow(lines[i + 1]).map((
+        String cell,
+      ) {
+        final String trimmed = cell.trim();
+        if (trimmed.startsWith(':') && trimmed.endsWith(':')) {
+          return MdTableAlign.center;
+        }
+        if (trimmed.endsWith(':')) {
+          return MdTableAlign.right;
+        }
+        return MdTableAlign.left;
+      }).toList();
       final List<List<String>> rows = <List<String>>[];
       i += 2;
       while (i < lines.length &&
@@ -401,18 +416,18 @@ MarkdownDocument parseMarkdown(String source) {
     if (paragraphLines.isEmpty) {
       // 表头回退路径：把控制权交回主循环的表格分支。
       final List<String> headers = _splitTableRow(lines[i]);
-      final List<MdTableAlign> aligns = _splitTableRow(lines[i + 1])
-          .map((String cell) {
-            final String trimmed = cell.trim();
-            if (trimmed.startsWith(':') && trimmed.endsWith(':')) {
-              return MdTableAlign.center;
-            }
-            if (trimmed.endsWith(':')) {
-              return MdTableAlign.right;
-            }
-            return MdTableAlign.left;
-          })
-          .toList();
+      final List<MdTableAlign> aligns = _splitTableRow(lines[i + 1]).map((
+        String cell,
+      ) {
+        final String trimmed = cell.trim();
+        if (trimmed.startsWith(':') && trimmed.endsWith(':')) {
+          return MdTableAlign.center;
+        }
+        if (trimmed.endsWith(':')) {
+          return MdTableAlign.right;
+        }
+        return MdTableAlign.left;
+      }).toList();
       final List<List<String>> rows = <List<String>>[];
       i += 2;
       while (i < lines.length &&
@@ -456,6 +471,13 @@ List<String> _splitTableRow(String line) {
       .map((String cell) => cell.trim().replaceAll(r'\|', '|'))
       .toList();
 }
+
+final RegExp _inlineImage = RegExp(r'!\[([^\]]*)\]\(([^)\s]+)[^)]*\)');
+final RegExp _inlineLink = RegExp(
+  r'\[([^\]]+)\](?:\(([^)\s]+)[^)]*\)|\[([^\]]*)\])?',
+);
+final RegExp _autoLink = RegExp(r'<(https?://[^>\s]+)>');
+final RegExp _bareUrl = RegExp(r'https?://[^\s，。；：、）】」』]+');
 
 /// 行内解析：粗 / 斜 / 删 / 高亮 / 行内码 / 链接 / 图片 / 自动链接。
 ///
@@ -503,17 +525,15 @@ List<MdInline> parseInline(
 
   int i = 0;
   while (i < text.length) {
-    final String rest = text.substring(i);
-
     // 转义。
-    if (rest.startsWith(r'\') && rest.length > 1) {
-      buffer.write(rest[1]);
+    if (text.startsWith(r'\', i) && i + 1 < text.length) {
+      buffer.write(text[i + 1]);
       i += 2;
       continue;
     }
 
     // 行内码。
-    if (rest.startsWith('`')) {
+    if (text.startsWith('`', i)) {
       final int end = text.indexOf('`', i + 1);
       if (end > i) {
         flush();
@@ -524,22 +544,19 @@ List<MdInline> parseInline(
     }
 
     // 图片 ![alt](ref) 与引用式 ![alt][id]。
-    final RegExpMatch? imageMatch = RegExp(r'^!\[([^\]]*)\]\(([^)\s]+)[^)]*\)')
-        .firstMatch(rest);
+    final Match? imageMatch = _inlineImage.matchAsPrefix(text, i);
     if (imageMatch != null) {
       flush();
       result.add(
         MdInline(text: imageMatch.group(1)!, imageRef: imageMatch.group(2)!),
       );
-      i += imageMatch.end;
+      i = imageMatch.end;
       continue;
     }
 
     // 链接 [text](url) / [text][id] / [text]（引用同名）。
-    final RegExpMatch? linkMatch = RegExp(
-      r'^\[([^\]]+)\](?:\(([^)\s]+)[^)]*\)|\[([^\]]*)\])?',
-    ).firstMatch(rest);
-    if (linkMatch != null && rest.startsWith('[')) {
+    final Match? linkMatch = _inlineLink.matchAsPrefix(text, i);
+    if (linkMatch != null && text.startsWith('[', i)) {
       final String label = linkMatch.group(1)!;
       String? url = linkMatch.group(2);
       if (url == null) {
@@ -570,35 +587,33 @@ List<MdInline> parseInline(
             ),
           );
         }
-        i += linkMatch.end;
+        i = linkMatch.end;
         continue;
       }
     }
 
     // 自动链接 <https://...> 与裸 URL。中文标点不吃进链接（7.11）。
-    final RegExpMatch? autoMatch = RegExp(r'^<(https?://[^>\s]+)>')
-        .firstMatch(rest);
+    final Match? autoMatch = _autoLink.matchAsPrefix(text, i);
     if (autoMatch != null) {
       flush();
       result.add(
         MdInline(text: autoMatch.group(1)!, linkUrl: autoMatch.group(1)!),
       );
-      i += autoMatch.end;
+      i = autoMatch.end;
       continue;
     }
-    final RegExpMatch? bareMatch = RegExp(r'^https?://[^\s，。；：、）】」』]+')
-        .firstMatch(rest);
+    final Match? bareMatch = _bareUrl.matchAsPrefix(text, i);
     if (bareMatch != null) {
       flush();
       final String url = bareMatch.group(0)!;
       result.add(MdInline(text: url, linkUrl: url));
-      i += bareMatch.end;
+      i = bareMatch.end;
       continue;
     }
 
     // 粗体 ** / __。
-    if (rest.startsWith('**') || rest.startsWith('__')) {
-      final String marker = rest.substring(0, 2);
+    if (text.startsWith('**', i) || text.startsWith('__', i)) {
+      final String marker = text.substring(i, i + 2);
       final int end = text.indexOf(marker, i + 2);
       if (end > i + 2) {
         addNested(text.substring(i + 2, end), b: true);
@@ -608,7 +623,7 @@ List<MdInline> parseInline(
     }
 
     // 删除线 ~~、高亮 ==。
-    if (rest.startsWith('~~')) {
+    if (text.startsWith('~~', i)) {
       final int end = text.indexOf('~~', i + 2);
       if (end > i + 2) {
         addNested(text.substring(i + 2, end), st: true);
@@ -616,7 +631,7 @@ List<MdInline> parseInline(
         continue;
       }
     }
-    if (rest.startsWith('==')) {
+    if (text.startsWith('==', i)) {
       final int end = text.indexOf('==', i + 2);
       if (end > i + 2) {
         addNested(text.substring(i + 2, end), hl: true);
@@ -626,10 +641,10 @@ List<MdInline> parseInline(
     }
 
     // 斜体 * / _（单字符，避开 ** 已处理的情况）。
-    if ((rest.startsWith('*') || rest.startsWith('_')) &&
-        !rest.startsWith('**') &&
-        !rest.startsWith('__')) {
-      final String marker = rest[0];
+    if ((text.startsWith('*', i) || text.startsWith('_', i)) &&
+        !text.startsWith('**', i) &&
+        !text.startsWith('__', i)) {
+      final String marker = text[i];
       final int end = text.indexOf(marker, i + 1);
       if (end > i + 1) {
         addNested(text.substring(i + 1, end), it: true);
@@ -639,7 +654,7 @@ List<MdInline> parseInline(
     }
 
     // 行内公式 $...$：原文显示，等宽呈现。
-    if (rest.startsWith(r'$')) {
+    if (text.startsWith(r'$', i)) {
       final int end = text.indexOf(r'$', i + 1);
       if (end > i + 1) {
         flush();

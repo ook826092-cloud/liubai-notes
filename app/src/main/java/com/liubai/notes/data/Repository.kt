@@ -52,15 +52,34 @@ class Repository(
     }
 
     /**
-     * 保存一条笔记。已软删的笔记拒绝保存，防止编辑页旧快照把删掉的笔记复活；
-     * 落点文件夹不存在时回落默认文件夹。索引和本体同事务。
+     * 保存一条笔记。新建和更新是两个入口：[allowCreate] 为真才许落新行，
+     * 更新入口查不到已有行直接拒绝——真删之后排队的旧快照不能把笔记复活。
+     * 已软删的笔记拒绝保存；比库里旧的快照（updatedAt 更小）拒绝，旧内容不盖新内容。
+     * 更新时 pinned、folderId、createdAt 以库里为准，保存快照不许顺手改归属和置顶，
+     * 那两件事走 setPinned / moveNotes。新建时落点文件夹不存在回落默认文件夹。
+     * 索引和本体同事务。
      */
-    suspend fun saveNote(note: NoteEntity) {
+    suspend fun saveNote(
+        note: NoteEntity,
+        allowCreate: Boolean = false,
+    ) {
         mutex.withLock {
             db.withTransaction {
                 val existing = notes.byId(note.id)
+                if (existing == null && !allowCreate) return@withTransaction
                 if (existing?.deletedAt != null) return@withTransaction
-                val landed = note.copy(folderId = resolveFolder(note.folderId), deletedAt = null)
+                if (existing != null && note.updatedAt < existing.updatedAt) return@withTransaction
+                val landed =
+                    if (existing == null) {
+                        note.copy(folderId = resolveFolder(note.folderId), deletedAt = null)
+                    } else {
+                        note.copy(
+                            folderId = existing.folderId,
+                            pinned = existing.pinned,
+                            createdAt = existing.createdAt,
+                            deletedAt = null,
+                        )
+                    }
                 notes.upsert(landed)
                 fts.indexNote(landed)
             }

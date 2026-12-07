@@ -98,8 +98,9 @@ class MarkdownBlockView extends StatelessWidget {
             referenceLinks: referenceLinks,
             onLinkTap: onLinkTap,
             imageResolver: imageResolver,
-            style: _bodyStyle(brightness)
-                .copyWith(color: LiubaiColors.secondaryText),
+            style: _bodyStyle(
+              brightness,
+            ).copyWith(color: LiubaiColors.secondaryText),
           ),
         );
       case MdBlockType.code:
@@ -213,8 +214,9 @@ class MarkdownBlockView extends StatelessWidget {
         width: 22,
         child: Text(
           '${index + 1}.',
-          style: _bodyStyle(brightness)
-              .copyWith(color: LiubaiColors.secondaryText),
+          style: _bodyStyle(
+            brightness,
+          ).copyWith(color: LiubaiColors.secondaryText),
         ),
       );
     } else {
@@ -470,6 +472,13 @@ const Set<String> _keywords = <String>{
   'while',
 };
 
+final RegExp _highlightPattern = RegExp(
+  r'(//[^\n]*|#[^\n]*|/\*[\s\S]*?\*/)'
+  r'''|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")'''
+  r'|(\b\d+(?:\.\d+)?\b)'
+  r'|(\b[A-Za-z_][A-Za-z0-9_]*\b)',
+);
+
 /// 简化高亮：注释灰、字符串绿、数字橙、关键字蓝紫。
 /// 一屏一彩的规矩在代码块里让位于可读性，色值都压低饱和。
 List<TextSpan> highlightCode(String code, Brightness brightness) {
@@ -484,12 +493,7 @@ List<TextSpan> highlightCode(String code, Brightness brightness) {
   final Color keywordColor = dark
       ? const Color(0xFFD2A8FF)
       : const Color(0xFF8250DF);
-  final RegExp pattern = RegExp(
-    r'(//[^\n]*|#[^\n]*|/\*[\s\S]*?\*/)'
-    r'''|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")'''
-    r'|(\b\d+(?:\.\d+)?\b)'
-    r'|(\b[A-Za-z_][A-Za-z0-9_]*\b)',
-  );
+  final RegExp pattern = _highlightPattern;
   final List<TextSpan> spans = <TextSpan>[];
   int last = 0;
   for (final RegExpMatch match in pattern.allMatches(code)) {
@@ -620,7 +624,7 @@ class _TableBlock extends StatelessWidget {
 /// 块级图片：宿主传本地路径走 Image.file，URL 走 Image.network，
 /// 解析不了画灰块，点了提示「图片缺失」（开发文档 7.3）。
 /// 点击全屏、双指缩放（开发文档 6.3）。
-class MarkdownImage extends StatelessWidget {
+class MarkdownImage extends StatefulWidget {
   const MarkdownImage({
     required this.ref,
     required this.alt,
@@ -633,12 +637,37 @@ class MarkdownImage extends StatelessWidget {
   final MarkdownImageResolver? resolver;
 
   @override
+  State<MarkdownImage> createState() => _MarkdownImageState();
+}
+
+class _MarkdownImageState extends State<MarkdownImage> {
+  // future 缓存住，重建不重新 resolve、不闪占位。
+  Future<String?>? _resolved;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolved = widget.resolver?.call(widget.ref);
+  }
+
+  @override
+  void didUpdateWidget(MarkdownImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ref != widget.ref || oldWidget.resolver != widget.resolver) {
+      _resolved = widget.resolver?.call(widget.ref);
+    }
+  }
+
+  String get ref => widget.ref;
+  String get alt => widget.alt;
+
+  @override
   Widget build(BuildContext context) {
-    if (resolver == null) {
+    if (widget.resolver == null) {
       return _imageFor(context, ref);
     }
     return FutureBuilder<String?>(
-      future: resolver!(ref),
+      future: _resolved,
       builder: (BuildContext context, AsyncSnapshot<String?> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return _placeholder(context, '图片加载中');

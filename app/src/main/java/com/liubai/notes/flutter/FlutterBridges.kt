@@ -19,9 +19,9 @@ import java.io.File
  * Flutter SDK 的 CI / 本地跑生成后替换本文件的手写通道；在那之前
  * 这里就是正式实现——channel 名与方法名与 IDL 一一对应。
  *
- * 主工程接数据层的方式：实现 [LiubaiFlutterHost] 并赋值给
- * [host]。没接时走本地兜底（书签/进度/字号存 SharedPreferences，
- * 抓取与导出写 filesDir），整页功能现在就通，不留 TODO。
+ * [register] 时注入 [LiubaiFlutterHostImpl] 接数据层；宿主返回
+ * false（没处理）时才走本地兜底（书签/进度/字号存
+ * SharedPreferences，抓取与导出写 filesDir）。
  */
 object FlutterBridges {
     const val CHANNEL_BROWSER = "com.liubai.notes.flutter/browser"
@@ -45,6 +45,7 @@ object FlutterBridges {
         engine: FlutterEngine,
         context: Context,
     ) {
+        if (host == null) host = LiubaiFlutterHostImpl
         val appContext = context.applicationContext
         val messenger = engine.dartExecutor.binaryMessenger
 
@@ -118,8 +119,8 @@ object FlutterBridges {
                 val url = call.argument<String>("url").orEmpty()
                 val markdown = call.argument<String>("markdown").orEmpty()
                 val ok =
-                    host?.onCaptureMarkdown(title, url, markdown)
-                        ?: writeCaptureFile(context, title, markdown)
+                    host?.onCaptureMarkdown(title, url, markdown) == true ||
+                        writeCaptureFile(context, title, markdown)
                 result.success(ok)
             }
 
@@ -127,8 +128,8 @@ object FlutterBridges {
                 val title = call.argument<String>("title").orEmpty()
                 val url = call.argument<String>("url").orEmpty()
                 val ok =
-                    host?.onSaveLink(title, url)
-                        ?: run {
+                    host?.onSaveLink(title, url) == true ||
+                        run {
                             addBookmark(context, title, url)
                             true
                         }
@@ -232,8 +233,8 @@ object FlutterBridges {
                 val title = call.argument<String>("title").orEmpty()
                 val markdown = call.argument<String>("markdown").orEmpty()
                 val ok =
-                    host?.onExportMarkdown(noteId, title, markdown)
-                        ?: writeCaptureFile(context, title, markdown)
+                    host?.onExportMarkdown(noteId, title, markdown) == true ||
+                        writeCaptureFile(context, title, markdown)
                 result.success(ok)
             }
 
@@ -242,8 +243,8 @@ object FlutterBridges {
                 val title = call.argument<String>("title").orEmpty()
                 val markdown = call.argument<String>("markdown").orEmpty()
                 val ok =
-                    host?.onConvertToNote(noteId, title, markdown)
-                        ?: writeCaptureFile(context, title, markdown)
+                    host?.onConvertToNote(noteId, title, markdown) == true ||
+                        writeCaptureFile(context, title, markdown)
                 result.success(ok)
             }
 

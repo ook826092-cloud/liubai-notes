@@ -8,7 +8,8 @@ library;
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show SelectionArea;
+import 'package:flutter/material.dart'
+    show DefaultMaterialLocalizations, SelectionArea;
 
 import '../bridge/bridges.dart';
 import '../theme/liubai_theme.dart';
@@ -65,6 +66,7 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
   String? _error;
   Timer? _progressTimer;
   bool _restoredProgress = false;
+  bool _loaded = false;
 
   @override
   void initState() {
@@ -83,6 +85,8 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.noteId != widget.noteId ||
         oldWidget.markdown != widget.markdown) {
+      _saveProgressNow();
+      _loaded = false;
       _restoredProgress = false;
       _blockKeys.clear();
       unawaited(_load());
@@ -103,6 +107,7 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
         _markdown = widget.markdown!;
         _document = parseMarkdown(_markdown);
         _loading = false;
+        _loaded = true;
         _error = null;
       });
       _restoreProgressSoon();
@@ -132,6 +137,7 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
       _fontSize = document.fontSize;
       _progress = document.progress;
       _loading = false;
+      _loaded = true;
     });
     _restoreProgressSoon();
   }
@@ -180,6 +186,10 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
   }
 
   void _saveProgressNow() {
+    // 没加载成功（还在拉 / 拉失败）不保存，免得 0 覆盖已存进度。
+    if (!_loaded) {
+      return;
+    }
     widget.onProgress?.call(_progress, _currentBlockIndex);
     if (widget.noteId.isNotEmpty) {
       unawaited(
@@ -519,27 +529,37 @@ class _MarkdownReaderPageState extends State<MarkdownReaderPage> {
           _chromeVisible = !_chromeVisible;
         });
       },
-      child: SelectionArea(
-        child: ListView.builder(
-          controller: _scrollController,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 48),
-          itemCount: document.blocks.length,
-          itemBuilder: (BuildContext context, int index) {
-            final GlobalKey key = _blockKeys.putIfAbsent(
-              index,
-              () => GlobalKey(),
-            );
-            return KeyedSubtree(
-              key: key,
-              child: MarkdownBlockView(
-                block: document.blocks[index],
-                referenceLinks: document.referenceLinks,
-                fontSize: _fontSize,
-                onLinkTap: _handleLink,
-                imageResolver: _resolveImage,
-              ),
-            );
-          },
+      // CupertinoApp 不带 MaterialLocalizations，SelectionArea 会崩，
+      // 在这里就地补上默认委托。
+      child: Localizations(
+        locale: Localizations.localeOf(context),
+        delegates: const <LocalizationsDelegate<Object?>>[
+          DefaultMaterialLocalizations.delegate,
+          DefaultCupertinoLocalizations.delegate,
+          DefaultWidgetsLocalizations.delegate,
+        ],
+        child: SelectionArea(
+          child: ListView.builder(
+            controller: _scrollController,
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 48),
+            itemCount: document.blocks.length,
+            itemBuilder: (BuildContext context, int index) {
+              final GlobalKey key = _blockKeys.putIfAbsent(
+                index,
+                () => GlobalKey(),
+              );
+              return KeyedSubtree(
+                key: key,
+                child: MarkdownBlockView(
+                  block: document.blocks[index],
+                  referenceLinks: document.referenceLinks,
+                  fontSize: _fontSize,
+                  onLinkTap: _handleLink,
+                  imageResolver: _resolveImage,
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

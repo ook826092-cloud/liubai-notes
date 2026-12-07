@@ -80,4 +80,37 @@ class BlocksMarkdownTest {
         assertTrue(exported.contains("**粗**"))
         assertTrue(exported.contains("~~删~~"))
     }
+
+    @Test
+    fun markdown_round_trip_keeps_empty_blocks_and_spaces() {
+        val blocks =
+            listOf(
+                Block(type = BlockType.HEADING, text = ""),
+                Block(type = BlockType.BULLET, text = ""),
+                Block(type = BlockType.NUMBERED, text = ""),
+                Block(type = BlockType.BODY, text = "尾巴空格  "),
+                Block(type = BlockType.BODY, text = ""),
+            )
+        val parsed = MarkdownCodec.fromMarkdown(MarkdownCodec.toMarkdown("标题", blocks))
+        assertEquals(blocks.map { it.type }, parsed.blocks.map { it.type })
+        assertEquals(blocks.map { it.text }, parsed.blocks.map { it.text })
+    }
+
+    @Test
+    fun markdown_monospace_fence_and_unclosed_fence() {
+        val mono = listOf(Block(type = BlockType.MONOSPACE, text = "```"))
+        val parsed = MarkdownCodec.fromMarkdown(MarkdownCodec.toMarkdown("", mono))
+        assertEquals(BlockType.MONOSPACE, parsed.blocks.first().type)
+        assertEquals("```", parsed.blocks.first().text)
+        val unclosed = MarkdownCodec.fromMarkdown("```\n# 标题\n- x")
+        assertEquals(listOf("```", "# 标题", "- x"), unclosed.blocks.map { it.text })
+        assertTrue(unclosed.blocks.all { it.type == BlockType.BODY })
+    }
+
+    @Test
+    fun markdown_body_image_line_round_trip() {
+        val blocks = listOf(Block(type = BlockType.BODY, text = "![图](https://e.com/a.png)"))
+        val parsed = MarkdownCodec.fromMarkdown(MarkdownCodec.toMarkdown("", blocks))
+        assertEquals("![图](https://e.com/a.png)", parsed.blocks.first().text)
+    }
 }

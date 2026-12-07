@@ -42,6 +42,7 @@ object WebImport {
                         pinned = false,
                         deletedAt = null,
                     ),
+                    allowCreate = true,
                 )
                 ImportResult(1, 0, "导入了 1 条备忘录")
             } catch (e: BlockedException) {
@@ -50,6 +51,17 @@ object WebImport {
                 ImportResult(0, 1, "导入失败：" + (e.message ?: "未知错误"))
             }
         }
+
+    /**
+     * 给导入的 URL 附件用：只认显式 http/https，且主机必须解析到公网地址。
+     * 备份包里的 URL 不查就入库，渲染时等于向内网发请求，绕过网址导入的防护。
+     */
+    internal fun isPublicHttpUrl(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("http://", true) && !trimmed.startsWith("https://", true)) return false
+        val url = normalize(trimmed) ?: return false
+        return runCatching { assertPublicHost(url) }.isSuccess
+    }
 
     private class BlockedException(
         message: String,
@@ -87,11 +99,33 @@ object WebImport {
                 address.isLinkLocalAddress ||
                 address.isSiteLocalAddress ||
                 address.isMulticastAddress ||
-                address.isAnyLocalAddress
+                address.isAnyLocalAddress ||
+                isReservedRange(address)
             ) {
                 throw BlockedException("内网地址不允许导入")
             }
         }
+    }
+
+    /**
+     * Java 的 isSiteLocalAddress 漏掉的保留段：0.0.0.0/8、100.64.0.0/10（运营商级 NAT，
+     * Tailscale 也用这段）、198.18.0.0/15（基准测试）、240.0.0.0/4（保留，含广播）。
+     * IPv4 映射的 IPv6（::ffff:a.b.c.d）先解包再查，免得套壳绕过。
+     */
+    private fun isReservedRange(address: InetAddress): Boolean {
+        var bytes = address.address
+        if (bytes.size == 16 && bytes.copyOfRange(0, 10).all { it == 0.toByte() } &&
+            bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
+        ) {
+            bytes = bytes.copyOfRange(12, 16)
+        }
+        if (bytes.size != 4) return false
+        val a = bytes[0].toInt() and 0xFF
+        val b = bytes[1].toInt() and 0xFF
+        return a == 0 ||
+            (a == 100 && b in 64..127) ||
+            (a == 198 && b in 18..19) ||
+            a >= 240
     }
 
     @Suppress("ThrowsCount")

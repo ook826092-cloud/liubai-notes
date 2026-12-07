@@ -126,7 +126,7 @@ class _LiubaiAppState extends State<LiubaiApp> {
       ),
       home: switch (_request) {
         BrowserRequest(:final String url) => BrowserPage(
-          key: ValueKey<String>('browser:$url'),
+          key: const ValueKey<String>('browser'),
           initialUrl: url,
           browserBridge: _browserBridge,
         ),

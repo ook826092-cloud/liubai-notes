@@ -30,6 +30,13 @@ data class ExportResult(
  */
 object Transfer {
     private const val MAX_TEXT_BYTES = 10L * 1024L * 1024L
+
+    // 压缩包本身的上限：解压总量上限加一点包头余量，再大解出来也必然超限，不必先落盘。
+    private const val MAX_ZIP_BYTES = ZipIo.MAX_TOTAL_BYTES + 10L * 1024L * 1024L
+    private const val MAX_MANIFEST_BYTES = 10L * 1024L * 1024L
+    private const val MAX_MANIFEST_FOLDERS = 2000
+    private const val MAX_MANIFEST_NOTES = 2000
+    private const val MAX_MANIFEST_ATTACHMENTS = 2000
     private const val MANIFEST = "manifest.json"
 
     fun safeFileName(name: String): String =
@@ -50,7 +57,7 @@ object Transfer {
             val text = readText(context, uri) ?: return@withContext ImportResult(0, 1, "这个文件读不了")
             val name = displayName(context, uri).substringBeforeLast('.')
             val note = noteFromMarkdown(text, folderId, fallbackTitle = name)
-            repo.saveNote(note)
+            repo.saveNote(note, allowCreate = true)
             ImportResult(1, 0, "导入了 1 条备忘录")
         }
 
@@ -65,20 +72,35 @@ object Transfer {
             try {
                 workDir.mkdirs()
                 val zipFile = File(workDir, "in.zip")
+                // 流式拷贝边数边拦：几个 GB 的包不能先无上限落盘再查限额。
                 val copied =
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        zipFile.outputStream().use { input.copyTo(it) }
+                        zipFile.outputStream().use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            var total = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                if (total > MAX_ZIP_BYTES) {
+                                    output.close()
+                                    zipFile.delete()
+                                    return@withContext ImportResult(0, 1, "压缩包太大了")
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
                         true
                     } ?: false
                 if (!copied) return@withContext ImportResult(0, 1, "这个文件读不了")
-                val extractDir = File(workDir, "out")
+                val extractDir = File(workDir, "out").canonicalFile
                 val files =
                     try {
                         ZipIo.extract(zipFile, extractDir)
                     } catch (e: ZipIo.ZipLimitException) {
                         return@withContext ImportResult(0, 1, e.message ?: "压缩包太大了")
                     }
-                val manifest = files.firstOrNull { it.name == MANIFEST && it.parentFile == extractDir }
+                val manifest = resolveInRoot(extractDir, MANIFEST)?.takeIf { it.isFile }
                 if (manifest != null) {
                     importManifest(context, repo, extractDir, manifest, folderId)
                 } else {
@@ -99,9 +121,19 @@ object Transfer {
         manifestFile: File,
         fallbackFolderId: String,
     ): ImportResult {
+        if (manifestFile.length() > MAX_MANIFEST_BYTES) {
+            return ImportResult(0, 1, "备份清单太大了，这个包不正常")
+        }
         val rootJson = JSONObject(manifestFile.readText())
         val folderIdMap = mutableMapOf<String, String>()
         val foldersJson = rootJson.optJSONArray("folders") ?: JSONArray()
+        if (foldersJson.length() > MAX_MANIFEST_FOLDERS) {
+            return ImportResult(0, 1, "备份清单里文件夹太多了，这个包不正常")
+        }
+        val notesJson = rootJson.optJSONArray("notes") ?: JSONArray()
+        if (notesJson.length() > MAX_MANIFEST_NOTES) {
+            return ImportResult(0, 1, "备份清单里备忘录太多了，这个包不正常")
+        }
         // 先建顶层再建子级，保证 parentId 落点存在
         val folderEntries =
             (0 until foldersJson.length())
@@ -109,23 +141,31 @@ object Transfer {
                 .sortedBy { if (it.isNull("parentId")) 0 else 1 }
         for (entry in folderEntries) {
             val oldId = entry.getString("id")
+            if (oldId in folderIdMap) continue
             if (oldId == com.liubai.notes.DEFAULT_FOLDER_ID) {
                 folderIdMap[oldId] = com.liubai.notes.DEFAULT_FOLDER_ID
                 continue
             }
             val parentOld = if (entry.isNull("parentId")) null else entry.getString("parentId")
-            val newId = repo.createFolder(entry.optString("name", "新建文件夹"), parentOld?.let { folderIdMap[it] })
+            val newId =
+                repo.createFolder(entry.optString("name", "新建文件夹").take(200), parentOld?.let { folderIdMap[it] })
             folderIdMap[oldId] = newId
         }
 
         var imported = 0
         var failed = 0
-        val notesJson = rootJson.optJSONArray("notes") ?: JSONArray()
+        // 同一源附件只许引用一次、附件总量有上限：小包靠重复引用同一大文件放大导入，在这里拦。
+        val seenAttachmentSources = mutableSetOf<String>()
+        val seenNoteSources = mutableSetOf<String>()
+        var attachmentTotalBytes = 0L
+        var attachmentCount = 0
         for (i in 0 until notesJson.length()) {
             val entry = notesJson.getJSONObject(i)
             try {
-                val mdFile = File(root, entry.getString("file"))
-                if (!mdFile.isFile) {
+                val mdFile = resolveInRoot(root, entry.optString("file"))
+                if (mdFile == null || !mdFile.isFile || mdFile.length() > MAX_TEXT_BYTES ||
+                    !seenNoteSources.add(mdFile.canonicalPath)
+                ) {
                     failed++
                     continue
                 }
@@ -136,11 +176,15 @@ object Transfer {
                 for (j in 0 until attachmentsJson.length()) {
                     val att = attachmentsJson.getJSONObject(j)
                     val oldAttId = att.getString("id")
-                    val kind = att.optString("kind", "file")
+                    if (oldAttId in attachmentIdMap) continue
+                    if (++attachmentCount > MAX_MANIFEST_ATTACHMENTS) continue
+                    // kind 只认 image / file，其余一律按 file，不信任清单里的任意字符串。
+                    val kind = att.optString("kind", "file").takeIf { it == "image" || it == "file" } ?: "file"
                     attachmentKinds[oldAttId] = kind
                     if (att.optString("refType") == AttachmentStore.REF_URL) {
                         val url = att.optString("refValue")
-                        if (url.startsWith("https://") || url.startsWith("http://")) {
+                        // URL 附件入库前查公网：清单里塞内网地址，渲染时就成了向内网发请求。
+                        if (WebImport.isPublicHttpUrl(url)) {
                             val newAttId = UUID.randomUUID().toString()
                             attachmentIdMap[oldAttId] = newAttId
                             pendingAttachments.add(
@@ -148,19 +192,22 @@ object Transfer {
                                     id = newAttId,
                                     noteId = "",
                                     kind = kind,
-                                    name = att.optString("name", "附件"),
-                                    size = att.optLong("size"),
+                                    name = att.optString("name", "附件").take(200),
+                                    size = att.optLong("size").coerceAtLeast(0),
                                     refType = AttachmentStore.REF_URL,
                                     refValue = url,
-                                    mime = att.optString("mime", "application/octet-stream"),
+                                    mime = att.optString("mime", "application/octet-stream").take(128),
                                     createdAt = System.currentTimeMillis(),
                                 ),
                             )
                         }
                         continue
                     }
-                    val attFile = File(root, att.optString("file"))
-                    if (!attFile.isFile) continue
+                    val attFile = resolveInRoot(root, att.optString("file")) ?: continue
+                    if (!attFile.isFile || attFile.length() > ZipIo.MAX_ENTRY_BYTES) continue
+                    if (!seenAttachmentSources.add(attFile.canonicalPath)) continue
+                    attachmentTotalBytes += attFile.length()
+                    if (attachmentTotalBytes > ZipIo.MAX_TOTAL_BYTES) continue
                     val stored = copyFileIn(context, attFile) ?: continue
                     val newAttId = UUID.randomUUID().toString()
                     attachmentIdMap[oldAttId] = newAttId
@@ -169,11 +216,11 @@ object Transfer {
                             id = newAttId,
                             noteId = "",
                             kind = kind,
-                            name = att.optString("name", stored.name),
+                            name = att.optString("name", stored.name).take(200),
                             size = stored.size,
                             refType = AttachmentStore.REF_LOCAL,
                             refValue = stored.key,
-                            mime = att.optString("mime", stored.mime),
+                            mime = att.optString("mime", stored.mime).take(128),
                             createdAt = System.currentTimeMillis(),
                         ),
                     )
@@ -187,14 +234,14 @@ object Transfer {
                 val now = System.currentTimeMillis()
                 val note =
                     buildNote(
-                        title = entry.optString("title").ifBlank { parsed.title },
+                        title = entry.optString("title").ifBlank { parsed.title }.take(500),
                         blocks = parsed.blocks,
                         folderId = folderIdMap[entry.optString("folderId")] ?: fallbackFolderId,
                         createdAt = entry.optLong("createdAt", now),
                         updatedAt = entry.optLong("updatedAt", now),
                         pinned = entry.optBoolean("pinned"),
                     )
-                repo.saveNote(note)
+                repo.saveNote(note, allowCreate = true)
                 pendingAttachments.forEach { repo.addAttachment(it.copy(noteId = note.id)) }
                 imported++
             } catch (_: Exception) {
@@ -235,7 +282,7 @@ object Transfer {
                         folderId,
                         fallbackTitle = file.name.substringBeforeLast('.'),
                     )
-                repo.saveNote(note)
+                repo.saveNote(note, allowCreate = true)
                 imported++
             } catch (_: Exception) {
                 failed++
@@ -337,6 +384,39 @@ object Transfer {
                 )
                 packFiles.add(manifestFile to MANIFEST)
 
+                // 导出前按导入限额预检：超限就明确报错，绝不静默产出导不回来的备份。
+                val oversize = packFiles.firstOrNull { it.first.length() > ZipIo.MAX_ENTRY_BYTES }
+                val totalBytes = packFiles.sumOf { it.first.length() }
+                when {
+                    packFiles.size > ZipIo.MAX_ENTRIES -> {
+                        return@withContext ExportResult(
+                            0,
+                            1,
+                            "备忘录和附件太多了（${packFiles.size} 个文件，备份上限 ${ZipIo.MAX_ENTRIES} 个），导出的包会导不回来",
+                        )
+                    }
+
+                    oversize != null -> {
+                        return@withContext ExportResult(
+                            0,
+                            1,
+                            "有附件超过 ${ZipIo.MAX_ENTRY_BYTES / 1024 / 1024}MB，导出的包会导不回来，先处理大附件",
+                        )
+                    }
+
+                    totalBytes > ZipIo.MAX_TOTAL_BYTES -> {
+                        return@withContext ExportResult(
+                            0,
+                            1,
+                            "全部备忘录和附件超过 ${ZipIo.MAX_TOTAL_BYTES / 1024 / 1024}MB，导出的包会导不回来",
+                        )
+                    }
+
+                    manifestFile.length() > MAX_MANIFEST_BYTES -> {
+                        return@withContext ExportResult(0, 1, "备忘录太多了，备份清单会超过导入上限")
+                    }
+                }
+
                 val zipFile = File(workDir, "liubai-export.zip")
                 ZipIo.pack(packFiles, zipFile)
                 val written =
@@ -371,6 +451,24 @@ object Transfer {
                 false
             }
         }
+
+    /**
+     * 清单里的相对路径 → 解压目录内的文件。清单是不可信输入：
+     * 绝对路径、盘符、.. 段一律拒绝，规范路径必须落在解压目录内（符号链接也算）。
+     */
+    private fun resolveInRoot(
+        root: File,
+        path: String,
+    ): File? {
+        val normalized = path.replace('\\', '/')
+        if (normalized.isBlank() || normalized.startsWith("/")) return null
+        if (normalized.length >= 2 && normalized[1] == ':' && normalized[0].isLetter()) return null
+        val segments = normalized.split('/')
+        if (segments.any { it.isEmpty() || it == "." || it == ".." }) return null
+        val canonicalRoot = root.canonicalFile
+        val target = File(canonicalRoot, segments.joinToString(File.separator)).canonicalFile
+        return if (target.path.startsWith(canonicalRoot.path + File.separator)) target else null
+    }
 
     private fun noteFromMarkdown(
         text: String,
@@ -429,8 +527,15 @@ object Transfer {
     ): String? =
         try {
             context.contentResolver.openInputStream(uri)?.use { input ->
-                val bytes = input.readBytes()
-                if (bytes.size > MAX_TEXT_BYTES) null else String(bytes, Charsets.UTF_8)
+                // 最多读上限加一字节：超大文本不能先全量读进内存再查大小。
+                val buffer = ByteArray((MAX_TEXT_BYTES + 1).toInt())
+                var total = 0
+                while (total < buffer.size) {
+                    val read = input.read(buffer, total, buffer.size - total)
+                    if (read < 0) break
+                    total += read
+                }
+                if (total > MAX_TEXT_BYTES) null else String(buffer, 0, total, Charsets.UTF_8)
             }
         } catch (_: Exception) {
             null

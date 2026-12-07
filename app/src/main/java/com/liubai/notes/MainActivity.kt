@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,11 +81,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        deepLinkIntent = intent
+        // 只在冷启动消费初始深链：旋转/进程重建时 savedInstanceState 非空，
+        // 不能把同一个深链再压一遍栈。
+        deepLinkIntent = if (savedInstanceState == null) intent else null
 
         setContent {
             LiubaiTheme {
-                LiubaiRoot(deepLinkIntent)
+                LiubaiRoot(deepLinkIntent) {
+                    // 消费完立刻清空，免得重组时重复触发
+                    deepLinkIntent = null
+                    intent?.data = null
+                }
             }
         }
     }
@@ -94,13 +103,79 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** 栈里的一页带唯一编号：同类页面（如两条编辑页）组合互不串扰。 */
+private data class StackEntry(
+    val entryId: Long,
+    val screen: Screen,
+)
+
+private fun encodeScreen(screen: Screen): String =
+    when (screen) {
+        is Screen.Folders -> "folders"
+        is Screen.Notes -> "notes|" + Uri.encode(screen.folderId ?: "") + "|" + Uri.encode(screen.title)
+        is Screen.Editor -> "editor|" + Uri.encode(screen.noteId ?: "") + "|" + Uri.encode(screen.folderId)
+        is Screen.Trash -> "trash"
+        is Screen.Settings -> "settings"
+    }
+
+private fun decodeScreen(raw: String): Screen? {
+    val parts = raw.split("|")
+    return when (parts.firstOrNull()) {
+        "folders" -> {
+            Screen.Folders
+        }
+
+        "notes" -> {
+            Screen.Notes(parts.getOrNull(1)?.let { Uri.decode(it).ifEmpty { null } }, Uri.decode(parts.getOrElse(2) { "" }))
+        }
+
+        "editor" -> {
+            Screen.Editor(
+                parts.getOrNull(1)?.let { Uri.decode(it).ifEmpty { null } },
+                Uri.decode(parts.getOrElse(2) { DEFAULT_FOLDER_ID }),
+            )
+        }
+
+        "trash" -> {
+            Screen.Trash
+        }
+
+        "settings" -> {
+            Screen.Settings
+        }
+
+        else -> {
+            null
+        }
+    }
+}
+
+private val stackSaver =
+    listSaver<List<StackEntry>, String>(
+        save = { entries -> entries.map { it.entryId.toString() + "#" + encodeScreen(it.screen) } },
+        restore = { saved ->
+            saved
+                .mapNotNull { raw ->
+                    val id = raw.substringBefore("#").toLongOrNull() ?: return@mapNotNull null
+                    val screen = decodeScreen(raw.substringAfter("#")) ?: return@mapNotNull null
+                    StackEntry(id, screen)
+                }.ifEmpty { listOf(StackEntry(0L, Screen.Folders)) }
+        },
+    )
+
 @Composable
-private fun LiubaiRoot(deepLinkIntent: Intent?) {
-    var stack by remember { mutableStateOf(listOf<Screen>(Screen.Folders)) }
+private fun LiubaiRoot(
+    deepLinkIntent: Intent?,
+    onDeepLinkConsumed: () -> Unit,
+) {
+    var stack by rememberSaveable(stateSaver = stackSaver) {
+        mutableStateOf(listOf(StackEntry(0L, Screen.Folders)))
+    }
+    var nextEntryId by rememberSaveable { mutableStateOf(1L) }
     var backProgress by remember { mutableStateOf(0f) }
 
     fun push(screen: Screen) {
-        stack = stack + screen
+        stack = stack + StackEntry(nextEntryId++, screen)
     }
 
     fun pop() {
@@ -110,12 +185,14 @@ private fun LiubaiRoot(deepLinkIntent: Intent?) {
     // 深链一律压栈不替换：编辑中点桌面快捷方式新建，当前页还在栈里，
     // 返回就能回去，正在写的内容不丢（离开组合时编辑页自己会落盘）。
     LaunchedEffect(deepLinkIntent) {
-        when (parseDeepLink(deepLinkIntent?.data)) {
+        if (deepLinkIntent == null) return@LaunchedEffect
+        when (parseDeepLink(deepLinkIntent.data)) {
             DeepLink.NEW -> push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID))
             DeepLink.SEARCH -> push(Screen.Notes(folderId = null, title = "搜索"))
             DeepLink.TRASH -> push(Screen.Trash)
             null -> Unit
         }
+        onDeepLinkConsumed()
     }
 
     PredictiveBackHandler(enabled = stack.size > 1) { progress ->
@@ -142,55 +219,60 @@ private fun LiubaiRoot(deepLinkIntent: Intent?) {
                 }
             },
     ) {
-        when (val top = stack.last()) {
-            is Screen.Folders -> {
-                FoldersScreen(
-                    onOpenFolder = { folder: FolderEntity -> push(Screen.Notes(folder.id, folder.name)) },
-                    onOpenNote = { noteId: String -> push(Screen.Editor(noteId, DEFAULT_FOLDER_ID)) },
-                    onOpenTrash = { push(Screen.Trash) },
-                    onOpenSettings = { push(Screen.Settings) },
-                    onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) },
-                )
-            }
+        // 每页用唯一编号做 key：压栈时旧页组合独立销毁（触发其 onDispose 落盘），
+        // 不会在同一组合位置原地替换、读到新页状态。
+        val entry = stack.last()
+        key(entry.entryId) {
+            when (val top = entry.screen) {
+                is Screen.Folders -> {
+                    FoldersScreen(
+                        onOpenFolder = { folder: FolderEntity -> push(Screen.Notes(folder.id, folder.name)) },
+                        onOpenNote = { noteId: String -> push(Screen.Editor(noteId, DEFAULT_FOLDER_ID)) },
+                        onOpenTrash = { push(Screen.Trash) },
+                        onOpenSettings = { push(Screen.Settings) },
+                        onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) },
+                    )
+                }
 
-            is Screen.Notes -> {
-                NotesScreen(
-                    folderId = top.folderId,
-                    title = top.title,
-                    onBack = { pop() },
-                    onOpenNote = { noteId: String ->
-                        push(Screen.Editor(noteId, top.folderId ?: DEFAULT_FOLDER_ID))
-                    },
-                    onOpenFolder = { child: FolderEntity -> push(Screen.Notes(child.id, child.name)) },
-                    onOpenAncestor = { ancestor: FolderEntity? ->
-                        if (ancestor == null) {
-                            stack = listOf(Screen.Folders)
-                        } else {
-                            val index = stack.indexOfLast { it is Screen.Notes && it.folderId == ancestor.id }
-                            if (index >= 0) {
-                                stack = stack.take(index + 1)
+                is Screen.Notes -> {
+                    NotesScreen(
+                        folderId = top.folderId,
+                        title = top.title,
+                        onBack = { pop() },
+                        onOpenNote = { noteId: String ->
+                            push(Screen.Editor(noteId, top.folderId ?: DEFAULT_FOLDER_ID))
+                        },
+                        onOpenFolder = { child: FolderEntity -> push(Screen.Notes(child.id, child.name)) },
+                        onOpenAncestor = { ancestor: FolderEntity? ->
+                            if (ancestor == null) {
+                                stack = listOf(StackEntry(nextEntryId++, Screen.Folders))
                             } else {
-                                push(Screen.Notes(ancestor.id, ancestor.name))
+                                val index = stack.indexOfLast { (it.screen as? Screen.Notes)?.folderId == ancestor.id }
+                                if (index >= 0) {
+                                    stack = stack.take(index + 1)
+                                } else {
+                                    push(Screen.Notes(ancestor.id, ancestor.name))
+                                }
                             }
-                        }
-                    },
-                )
-            }
+                        },
+                    )
+                }
 
-            is Screen.Editor -> {
-                EditorScreen(
-                    noteId = top.noteId,
-                    folderId = top.folderId,
-                    onBack = { pop() },
-                )
-            }
+                is Screen.Editor -> {
+                    EditorScreen(
+                        noteId = top.noteId,
+                        folderId = top.folderId,
+                        onBack = { pop() },
+                    )
+                }
 
-            is Screen.Trash -> {
-                TrashScreen(onBack = { pop() })
-            }
+                is Screen.Trash -> {
+                    TrashScreen(onBack = { pop() })
+                }
 
-            is Screen.Settings -> {
-                SettingsScreen(onBack = { pop() })
+                is Screen.Settings -> {
+                    SettingsScreen(onBack = { pop() })
+                }
             }
         }
     }
