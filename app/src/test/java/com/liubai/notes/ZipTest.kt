@@ -27,7 +27,7 @@ class ZipTest {
         entryName: String,
         charset: Charset,
     ): File {
-        val payload = folder.newFile("payload-${name}.txt").apply { writeText("内容") }
+        val payload = folder.newFile("payload-$name.txt").apply { writeText("内容") }
         val source = folder.newFile(name)
         val zip = ZipFile(source)
         zip.charset = charset
