@@ -114,6 +114,8 @@ private fun LiubaiRoot(deepLink: String?) {
             is Screen.Folders -> {
                 FoldersScreen(
                     onOpenFolder = { push(Screen.Notes(it.id, it.name)) },
+                    // 从搜索结果进编辑页时不带文件夹：编辑页自己会去库里读这条笔记归属哪个文件夹
+                    onOpenNote = { push(Screen.Editor(it, null)) },
                     onOpenTrash = { push(Screen.Trash) },
                     onOpenSettings = { push(Screen.Settings) },
                     onNewNote = { push(Screen.Editor(noteId = null, folderId = DEFAULT_FOLDER_ID)) },
@@ -126,6 +128,21 @@ private fun LiubaiRoot(deepLink: String?) {
                     title = top.folderName,
                     onBack = { pop() },
                     onOpenNote = { push(Screen.Editor(it, top.folderId)) },
+                    onOpenFolder = { child -> push(Screen.Notes(child.id, child.name)) },
+                    // 面包屑：点哪一段就回到哪一层。栈里本来就有那一页就截断回去，
+                    // 没有（少见，比如从别的路径绕过来的）就再压一页上去。
+                    onOpenAncestor = { ancestor ->
+                        if (ancestor == null) {
+                            stack = listOf(Screen.Folders)
+                        } else {
+                            val index = stack.indexOfLast { it is Screen.Notes && it.folderId == ancestor.id }
+                            if (index >= 0) {
+                                stack = stack.take(index + 1)
+                            } else {
+                                push(Screen.Notes(ancestor.id, ancestor.name))
+                            }
+                        }
+                    },
                 )
             }
 

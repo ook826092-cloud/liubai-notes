@@ -31,8 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liubai.notes.Graph
+import com.liubai.notes.data.FolderEntity
 import com.liubai.notes.data.NoteEntity
 import com.liubai.notes.data.NoteSort
+import com.liubai.notes.data.SearchCache
 import com.liubai.notes.data.Settings
 import com.liubai.notes.ui.components.BottomToolbar
 import com.liubai.notes.ui.formatDeletedAt
@@ -41,6 +43,9 @@ import com.liubai.notes.ui.formatStamp
 import com.liubai.notes.ui.isToday
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.BreadcrumbBar
+import top.yukonga.miuix.kmp.basic.BreadcrumbBarDefaults
+import top.yukonga.miuix.kmp.basic.BreadcrumbItem
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButtonDefaults
@@ -48,6 +53,7 @@ import ui.feice.mochi.basic.MochiContextMenu
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiDialogTextField
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiToolbarScaffold
@@ -62,12 +68,16 @@ import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
+import java.util.UUID
 
 /**
  * 文件夹里的备忘录列表（iOS 备忘录同款布局）：
  * 顶部小标题居中显示文件夹名，左上返回，列表是扁平的、按「今天 / 更早」分组，
  * 组里行与行之间画一条从文字左边起的细线，组最后一行不画。
  * 底部是搜索胶囊 + 新建钮，跟文件夹页同一套。
+ *
+ * 0.2 起多了三样：子文件夹（一张卡片排在笔记上面）、面包屑（有上级文件夹时显示路径）、
+ * 顶栏的「新建子文件夹」。
  */
 @Composable
 fun NotesScreen(
@@ -75,8 +85,13 @@ fun NotesScreen(
     title: String,
     onBack: () -> Unit,
     onOpenNote: (String) -> Unit,
+    onOpenFolder: (FolderEntity) -> Unit,
+    onOpenAncestor: (FolderEntity?) -> Unit,
 ) {
     val notes by Graph.notes.observeActive(folderId).collectAsStateWithLifecycle(emptyList())
+    val folders by Graph.folders.observeAll().collectAsStateWithLifecycle(emptyList())
+    val counts by Graph.notes.observeCounts().collectAsStateWithLifecycle(emptyList())
+    val countMap = remember(counts) { counts.associate { it.folderId to it.count } }
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
     val sort by Settings.noteSort.collectAsStateWithLifecycle()
@@ -84,6 +99,55 @@ fun NotesScreen(
 
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    // 拼音索引按笔记缓存，搜一次之后每个字只转一次
+    val searchCache = remember { SearchCache() }
+
+    // 0.2 只做一层子文件夹：这一页的子文件夹就是 parentId 等于当前文件夹的那些
+    val children =
+        remember(folders, folderId) {
+            if (folderId == null) emptyList() else folders.filter { it.parentId == folderId }
+        }
+    // 从当前文件夹一路往上数到顶层，guard 防止数据脏了成环
+    val chain =
+        remember(folders, folderId) {
+            if (folderId == null) {
+                emptyList()
+            } else {
+                val out = mutableListOf<FolderEntity>()
+                var current = folders.firstOrNull { it.id == folderId }
+                var guard = 0
+                while (current != null && guard < 16) {
+                    out.add(0, current)
+                    val parentId = current.parentId
+                    current = if (parentId == null) null else folders.firstOrNull { it.id == parentId }
+                    guard++
+                }
+                out
+            }
+        }
+    val breadcrumbItems =
+        remember(chain) {
+            listOf(BreadcrumbItem(path = "", text = "文件夹")) +
+                chain.map { BreadcrumbItem(path = it.id, text = it.name) }
+        }
+
+    var showNewChild by remember { mutableStateOf(false) }
+    var newChildName by remember { mutableStateOf("") }
+    var renaming by remember { mutableStateOf<FolderEntity?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<FolderEntity?>(null) }
+
+    val folderMenuItems =
+        remember {
+            listOf(
+                MochiItem("重新命名", icon = { tint ->
+                    MochiIonicon("create-outline", size = 20.dp, tint = tint, contentDescription = null)
+                }),
+                MochiItem("删除", destructive = true, icon = { tint ->
+                    MochiIonicon("trash-outline", size = 20.dp, tint = tint, contentDescription = null)
+                }),
+            )
+        }
 
     // 库里的顺序固定是「置顶在前 + 修改时间倒序」，另外两种排序在内存里排
     val ordered =
@@ -99,9 +163,7 @@ fun NotesScreen(
         if (query.isBlank()) {
             ordered
         } else {
-            ordered.filter {
-                it.title.contains(query, true) || it.preview.contains(query, true)
-            }
+            ordered.filter { searchCache.matches(it, query) }
         }
     // 置顶的单独一组放最上面（iOS 备忘录的「已置顶」），剩下的再按今天 / 更早分。
     // partition 一趟分完，不写两遍 filter。
@@ -141,9 +203,97 @@ fun NotesScreen(
                     )
                 }
             },
+            actions = {
+                // 只有真进了某个文件夹才谈得上子文件夹；搜索页（folderId 为空）不显示
+                if (folderId != null) {
+                    MochiBarIconButton(
+                        onClick = {
+                            newChildName = ""
+                            showNewChild = true
+                        },
+                    ) {
+                        MochiIonicon(
+                            name = "folder-open-outline",
+                            size = 22.dp,
+                            tint = palette.yellow,
+                            contentDescription = "新建子文件夹",
+                        )
+                    }
+                }
+            },
             background = MochiDefaults.groupedBackground(),
         ) {
-            if (visible.isEmpty()) {
+            // 面包屑：只有当前文件夹有上级时才显示，点哪一段就回到哪一层
+            if (chain.size > 1) {
+                item {
+                    BreadcrumbBar(
+                        items = breadcrumbItems,
+                        onItemClick = { index ->
+                            if (index == 0) {
+                                onOpenAncestor(null)
+                            } else {
+                                chain.getOrNull(index - 1)?.let { onOpenAncestor(it) }
+                            }
+                        },
+                        colors =
+                            BreadcrumbBarDefaults.breadcrumbBarColors(
+                                color = palette.secondaryLabel,
+                                highlightColor = palette.label,
+                                disabledColor = palette.tertiaryLabel,
+                                separatorColor = palette.tertiaryLabel,
+                                backgroundColor = palette.separator.copy(alpha = 0.35f),
+                                highlightBackgroundColor = palette.yellow.copy(alpha = 0.18f),
+                                disabledBackgroundColor = palette.separator,
+                            ),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    )
+                }
+            }
+
+            // 子文件夹：一张卡片，长按出「重新命名 / 删除」
+            if (children.isNotEmpty() && query.isBlank()) {
+                item {
+                    MochiListSection {
+                        children.forEach { child ->
+                            MochiContextMenu(
+                                items = folderMenuItems,
+                                onItemClick = { index ->
+                                    when (index) {
+                                        0 -> {
+                                            renaming = child
+                                            renameText = child.name
+                                        }
+
+                                        1 -> {
+                                            pendingDelete = child
+                                        }
+                                    }
+                                },
+                            ) {
+                                MochiListRow(
+                                    title = child.name,
+                                    onClick = { onOpenFolder(child) },
+                                    value = countMap[child.id]?.takeIf { it > 0 }?.toString(),
+                                    leading = {
+                                        MochiIonicon(
+                                            name = "folder",
+                                            style = MochiIconStyle.Filled,
+                                            size = 22.dp,
+                                            tint = palette.yellow,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    leadingStyle = MochiListLeadingStyle.Symbol,
+                                    chevron = true,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(MochiListDefaults.SectionSpacing))
+                }
+            }
+
+            if (visible.isEmpty() && (query.isNotBlank() || children.isEmpty())) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(top = 24.dp)) {
                         if (query.isNotBlank()) {
@@ -262,6 +412,109 @@ fun NotesScreen(
 
             item { Spacer(Modifier.height(56.dp)) }
         }
+    }
+
+    // 新建子文件夹：归属就是当前这一页的文件夹
+    if (showNewChild && folderId != null) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { showNewChild = false },
+            title = "新建子文件夹",
+            actions =
+                listOf(
+                    MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { showNewChild = false }),
+                    MochiDialogAction(
+                        label = "存储",
+                        role = MochiDialogActionRole.Primary,
+                        enabled = newChildName.isNotBlank(),
+                        onClick = {
+                            val name = newChildName.trim()
+                            if (name.isNotEmpty()) {
+                                scope.launch {
+                                    Graph.folders.upsert(
+                                        FolderEntity(
+                                            id = UUID.randomUUID().toString(),
+                                            name = name,
+                                            parentId = folderId,
+                                            sortOrder = children.size,
+                                            createdAt = System.currentTimeMillis(),
+                                        ),
+                                    )
+                                }
+                            }
+                            showNewChild = false
+                        },
+                    ),
+                ).toImmutableList(),
+        ) {
+            MochiDialogTextField(
+                value = newChildName,
+                onValueChange = { newChildName = it.take(40) },
+                placeholder = "名称",
+            )
+        }
+    }
+
+    // 重命名子文件夹
+    renaming?.let { folder ->
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { renaming = null },
+            title = "重新命名",
+            actions =
+                listOf(
+                    MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { renaming = null }),
+                    MochiDialogAction(
+                        label = "存储",
+                        role = MochiDialogActionRole.Primary,
+                        enabled = renameText.isNotBlank(),
+                        onClick = {
+                            val name = renameText.trim()
+                            if (name.isNotEmpty()) {
+                                scope.launch { Graph.folders.upsert(folder.copy(name = name)) }
+                            }
+                            renaming = null
+                        },
+                    ),
+                ).toImmutableList(),
+        ) {
+            MochiDialogTextField(
+                value = renameText,
+                onValueChange = { renameText = it.take(40) },
+                placeholder = "名称",
+            )
+        }
+    }
+
+    // 删除子文件夹：它和它下面那一层的备忘录一起进最近删除
+    pendingDelete?.let { folder ->
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { pendingDelete = null },
+            title = "删除这个文件夹？",
+            message = "文件夹里的备忘录会移到最近删除。",
+            actions =
+                listOf(
+                    MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { pendingDelete = null }),
+                    MochiDialogAction(
+                        label = "删除",
+                        role = MochiDialogActionRole.Destructive,
+                        onClick = {
+                            pendingDelete = null
+                            scope.launch {
+                                val now = System.currentTimeMillis()
+                                val grandChildren = folders.filter { it.parentId == folder.id }
+                                Graph.notes.softDeleteByFolder(folder.id, now)
+                                grandChildren.forEach { kid ->
+                                    Graph.notes.softDeleteByFolder(kid.id, now)
+                                    Graph.folders.delete(kid.id)
+                                }
+                                Graph.folders.delete(folder.id)
+                            }
+                        },
+                    ),
+                ).toImmutableList(),
+        )
     }
 }
 

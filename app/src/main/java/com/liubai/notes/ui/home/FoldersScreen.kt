@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liubai.notes.Graph
 import com.liubai.notes.data.FolderEntity
+import com.liubai.notes.data.SearchCache
 import com.liubai.notes.ui.components.BottomToolbar
 import io.github.robinpcrd.cupertino.icons.CupertinoIcons
 import io.github.robinpcrd.cupertino.icons.outlined.Gear
@@ -67,10 +68,14 @@ import java.util.UUID
 /**
  * 文件夹页：大标题「文件夹」+ 一张分组卡片，卡片里是文件夹行和最后一行「最近删除」，
  * 底部是搜索胶囊 + 新建钮。顶栏右槽放「新建文件夹」和「编辑」。
+ *
+ * 0.2 起这个搜索框是真搜：文件夹名和全库备忘录（标题 + 正文）一起找，
+ * 中文可以打全拼或拼音首字母，搜到的备忘录直接点进去。
  */
 @Composable
 fun FoldersScreen(
     onOpenFolder: (FolderEntity) -> Unit,
+    onOpenNote: (String) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
     onNewNote: () -> Unit,
@@ -91,6 +96,12 @@ fun FoldersScreen(
     var renameText by remember { mutableStateOf("") }
 
     val visible = if (query.isBlank()) folders else folders.filter { it.name.contains(query, true) }
+
+    // 全库搜索：文件夹名之外，标题和正文都进拼音索引（见 SearchIndex）
+    val allNotes by Graph.notes.observeActive(null).collectAsStateWithLifecycle(emptyList())
+    val searchCache = remember { SearchCache() }
+    val visibleNotes =
+        if (query.isBlank()) emptyList() else allNotes.filter { searchCache.matches(it, query) }
 
     // 拖动排序：松手时把顺序写回库
     val currentFolders by rememberUpdatedState(folders)
@@ -188,7 +199,7 @@ fun FoldersScreen(
                 Spacer(Modifier.height(56.dp))
             }
 
-            if (query.isNotBlank() && visible.isEmpty()) {
+            if (query.isNotBlank() && visible.isEmpty() && visibleNotes.isEmpty()) {
                 Row(
                     modifier =
                         Modifier
@@ -197,7 +208,7 @@ fun FoldersScreen(
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
                     Text(
-                        text = "没有找到文件夹",
+                        text = "没有找到文件夹或备忘录",
                         style = styles.footnote,
                         color = palette.secondaryLabel,
                     )
@@ -241,38 +252,64 @@ fun FoldersScreen(
                         }
                     }
 
-                    // 最近删除：永远在同一张卡的最后一行，不参与拖动
-                    MochiListRow(
-                        title = "最近删除",
-                        onClick = onOpenTrash,
-                        leading = {
-                            MochiIonicon(
-                                name = "trash",
-                                style = MochiIconStyle.Filled,
-                                size = 22.dp,
-                                tint = palette.yellow,
-                                contentDescription = null,
-                            )
-                        },
-                        leadingStyle = MochiListLeadingStyle.Symbol,
-                        chevron = true,
-                    )
+                    // 最近删除、设置：只在没在搜的时候出现，搜的时候卡片里只留结果
+                    if (query.isBlank()) {
+                        MochiListRow(
+                            title = "最近删除",
+                            onClick = onOpenTrash,
+                            leading = {
+                                MochiIonicon(
+                                    name = "trash",
+                                    style = MochiIconStyle.Filled,
+                                    size = 22.dp,
+                                    tint = palette.yellow,
+                                    contentDescription = null,
+                                )
+                            },
+                            leadingStyle = MochiListLeadingStyle.Symbol,
+                            chevron = true,
+                        )
 
-                    // 设置：图标换成 cupertino 的 SF Symbols，跟上面几行的 mochi 图标混着用
-                    MochiListRow(
-                        title = "设置",
-                        onClick = onOpenSettings,
-                        leading = {
-                            Image(
-                                imageVector = CupertinoIcons.Outlined.Gear,
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(palette.yellow),
-                                modifier = Modifier.size(22.dp),
-                            )
-                        },
-                        leadingStyle = MochiListLeadingStyle.Symbol,
-                        chevron = true,
-                    )
+                        // 设置：图标换成 cupertino 的 SF Symbols，跟上面几行的 mochi 图标混着用
+                        MochiListRow(
+                            title = "设置",
+                            onClick = onOpenSettings,
+                            leading = {
+                                Image(
+                                    imageVector = CupertinoIcons.Outlined.Gear,
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(palette.yellow),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            },
+                            leadingStyle = MochiListLeadingStyle.Symbol,
+                            chevron = true,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(56.dp))
+            }
+
+            // 搜到的备忘录单独一张卡：标题 + 一行预览，点进去就是编辑页
+            if (visibleNotes.isNotEmpty()) {
+                MochiListSection {
+                    visibleNotes.forEach { note ->
+                        MochiListRow(
+                            title = note.title.ifBlank { "新建备忘录" },
+                            subtitle = note.preview.replace("\n", " ").take(60),
+                            onClick = { onOpenNote(note.id) },
+                            leading = {
+                                MochiIonicon(
+                                    name = "create-outline",
+                                    size = 22.dp,
+                                    tint = palette.yellow,
+                                    contentDescription = null,
+                                )
+                            },
+                            leadingStyle = MochiListLeadingStyle.Symbol,
+                            chevron = true,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(56.dp))
             }
