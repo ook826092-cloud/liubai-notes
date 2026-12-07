@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.liubai.notes.DEFAULT_FOLDER_ID
 import com.liubai.notes.Graph
 import com.liubai.notes.LiubaiApp
 import com.liubai.notes.data.NoteEntity
@@ -72,6 +73,9 @@ fun EditorScreen(
         noteId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
     }
     val freshNote = noteId.isNullOrBlank()
+    // 兜底：从搜索页、深链进来的新建，folderId 可能是空。
+    // 空着就等于挂在「不属于任何文件夹」下面，列表永远查不到，看起来就是没保存。
+    val targetFolder = folderId ?: DEFAULT_FOLDER_ID
 
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -110,7 +114,7 @@ fun EditorScreen(
             Graph.notes.upsert(
                 NoteEntity(
                     id = id,
-                    folderId = folderId,
+                    folderId = targetFolder,
                     title = t,
                     bodyPlain = b,
                     preview = b.replace("\n", " ").trim().take(60),
