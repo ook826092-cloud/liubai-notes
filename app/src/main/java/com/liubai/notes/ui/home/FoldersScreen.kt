@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,11 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liubai.notes.Graph
 import com.liubai.notes.data.FolderEntity
-import com.liubai.notes.data.SearchCache
+import com.liubai.notes.data.NoteEntity
 import com.liubai.notes.ui.components.BottomToolbar
 import io.github.robinpcrd.cupertino.icons.CupertinoIcons
 import io.github.robinpcrd.cupertino.icons.outlined.Gear
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
@@ -97,11 +99,16 @@ fun FoldersScreen(
 
     val visible = if (query.isBlank()) folders else folders.filter { it.name.contains(query, true) }
 
-    // 全库搜索：文件夹名之外，标题和正文都进拼音索引（见 SearchIndex）
-    val allNotes by Graph.notes.observeActive(null).collectAsStateWithLifecycle(emptyList())
-    val searchCache = remember { SearchCache() }
-    val visibleNotes =
-        if (query.isBlank()) emptyList() else allNotes.filter { searchCache.matches(it, query) }
+    // 全库搜索：标题和正文进 FTS5 + simple 分词器（中文单字、拼音全拼、拼音首字母都能搜），停手 300 毫秒再查
+    var visibleNotes by remember { mutableStateOf(emptyList<NoteEntity>()) }
+    LaunchedEffect(query) {
+        if (query.isBlank()) {
+            visibleNotes = emptyList()
+        } else {
+            delay(300L)
+            visibleNotes = Graph.noteFts.search(query, null).map { it.note }
+        }
+    }
 
     // 拖动排序：松手时把顺序写回库
     val currentFolders by rememberUpdatedState(folders)

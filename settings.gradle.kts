@@ -17,6 +17,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // rikkahub fork 的 requery sqlite-android 只发在 JitPack：带 FTS5，搜索要用
+        maven("https://jitpack.io")
     }
 }
 

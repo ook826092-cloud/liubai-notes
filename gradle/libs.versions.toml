@@ -16,6 +16,8 @@ junit = "4.13.2"
 robolectric = "4.16"
 androidxTestCore = "1.7.0"
 coroutinesTest = "1.10.2"
+# rikkahub fork 的 requery sqlite-android，锁到具体快照版本，不用 -SNAPSHOT（那个每次构建都会变）
+sqliteAndroid = "-80cedc8888-1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -49,6 +51,8 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
+# 自带一份 SQLite（系统那份没编 FTS5），配合 jniLibs 里的 libsimple.so 提供 simple 分词器
+sqlite-android = { module = "com.github.rikkahub:sqlite-android", version.ref = "sqliteAndroid" }
 
 [plugins]
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }

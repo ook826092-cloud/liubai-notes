@@ -169,7 +169,7 @@ fun EditorScreen(
         val now = System.currentTimeMillis()
         val json = BlockCodec.encode(current)
         appScope.launch {
-            Graph.notes.upsert(
+            val note =
                 NoteEntity(
                     id = id,
                     folderId = snapFolder.value,
@@ -181,8 +181,9 @@ fun EditorScreen(
                     updatedAt = now,
                     pinned = snapPinned.value,
                     locked = snapLocked.value,
-                ),
-            )
+                )
+            Graph.notes.upsert(note)
+            Graph.noteFts.indexNote(note)
         }
     }
 

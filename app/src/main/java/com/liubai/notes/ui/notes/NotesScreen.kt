@@ -34,7 +34,6 @@ import com.liubai.notes.Graph
 import com.liubai.notes.data.FolderEntity
 import com.liubai.notes.data.NoteEntity
 import com.liubai.notes.data.NoteSort
-import com.liubai.notes.data.SearchCache
 import com.liubai.notes.data.Settings
 import com.liubai.notes.ui.components.BottomToolbar
 import com.liubai.notes.ui.formatDeletedAt
@@ -42,6 +41,7 @@ import com.liubai.notes.ui.formatNoteCount
 import com.liubai.notes.ui.formatStamp
 import com.liubai.notes.ui.isToday
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BreadcrumbBar
 import top.yukonga.miuix.kmp.basic.BreadcrumbBarDefaults
@@ -99,8 +99,16 @@ fun NotesScreen(
 
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    // 拼音索引按笔记缓存，搜一次之后每个字只转一次
-    val searchCache = remember { SearchCache() }
+    // 搜索走 SQLite FTS5 + simple 分词器（中文单字、拼音全拼、拼音首字母都能搜），停手 300 毫秒再查
+    var hits by remember { mutableStateOf(emptyList<NoteEntity>()) }
+    LaunchedEffect(query, folderId) {
+        if (query.isBlank()) {
+            hits = emptyList()
+        } else {
+            delay(300L)
+            hits = Graph.noteFts.search(query, folderId).map { it.note }
+        }
+    }
 
     // 0.2 只做一层子文件夹：这一页的子文件夹就是 parentId 等于当前文件夹的那些
     val children =
@@ -159,12 +167,7 @@ fun NotesScreen(
             }
         }
 
-    val visible =
-        if (query.isBlank()) {
-            ordered
-        } else {
-            ordered.filter { searchCache.matches(it, query) }
-        }
+    val visible = if (query.isBlank()) ordered else hits
     // 置顶的单独一组放最上面（iOS 备忘录的「已置顶」），剩下的再按今天 / 更早分。
     // partition 一趟分完，不写两遍 filter。
     val (pinnedNotes, rest) = visible.partition { it.pinned }
@@ -651,6 +654,7 @@ fun TrashScreen(onBack: () -> Unit) {
     LaunchedEffect(keepTrash) {
         if (keepTrash) {
             Graph.notes.purgeExpired(System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS)
+            Graph.noteFts.pruneOrphans()
         }
     }
 
@@ -769,7 +773,10 @@ fun TrashScreen(onBack: () -> Unit) {
                         role = MochiDialogActionRole.Destructive,
                         onClick = {
                             showClearAll = false
-                            scope.launch { Graph.notes.purgeExpired(Long.MAX_VALUE) }
+                            scope.launch {
+                                Graph.notes.purgeExpired(Long.MAX_VALUE)
+                                Graph.noteFts.pruneOrphans()
+                            }
                         },
                     ),
                 ).toImmutableList(),

@@ -80,6 +80,9 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // libsimple.so 要按路径从 nativeLibraryDir 加载（SQLiteCustomExtension 传的是文件路径），
+        // 压缩在 APK 里就找不到文件了
+        jniLibs { useLegacyPackaging = true }
     }
 }
 
@@ -118,6 +121,9 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+
+    // 搜索：自带 SQLite + simple 分词器（做法照抄 rikkahub，见《设计决策记录》ADR-011）
+    implementation(libs.sqlite.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

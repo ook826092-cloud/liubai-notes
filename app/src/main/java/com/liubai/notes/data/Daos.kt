@@ -47,6 +47,10 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE id = :id")
     suspend fun byId(id: String): NoteEntity?
 
+    // 搜索索引用：含最近删除里的笔记，这样恢复之后立刻能搜到
+    @Query("SELECT * FROM notes")
+    suspend fun all(): List<NoteEntity>
+
     @Query("SELECT COUNT(*) FROM notes WHERE folderId = :folderId AND deletedAt IS NULL")
     fun observeCount(folderId: String): Flow<Int>
 

@@ -1,0 +1,62 @@
+package com.liubai.notes.data
+
+/**
+ * 把用户输入拼成 FTS5 的 MATCH 表达式。
+ *
+ * 做法照抄 rikkahub 的 `buildFtsMatchQuery`（AGPL-3.0，和留白同许可），只改了包名、命名和注释。
+ *
+ * 分两路：
+ * - 英文和数字交给 simple 扩展的 `simple_query()`，它负责拼音展开和前缀匹配；
+ * - 中文等其他字符按单字拆开，用 `NEAR(...)` 要求这些字挨得足够近——效果接近按词匹配，又不需要词典。
+ *
+ * 各段之间用 `AND` 连接。没有可搜的内容时返回 null。
+ */
+internal fun buildFtsMatchQuery(
+    keyword: String,
+    asciiQuery: (String) -> String,
+): String? {
+    val terms =
+        queryRunRegex
+            .findAll(keyword)
+            .mapNotNull { match ->
+                val text = match.value
+                val term = if (text.first().isAsciiLetterOrDigit()) asciiQuery(text) else nearQuery(text)
+                term.takeIf { it.isNotBlank() }
+            }
+            .toList()
+    return terms.takeIf { it.isNotEmpty() }?.joinToString(" AND ")
+}
+
+/** 英文数字连着算一段，其余字符连着算一段。 */
+private val queryRunRegex = Regex("[A-Za-z0-9]+|[^\\sA-Za-z0-9]+")
+
+// 中文片段各字之间最多允许夹几个额外的字（如标点、“的”），再大就容易把散落各处的字也算作命中
+private const val CJK_NEAR_SLACK = 2
+
+private fun nearQuery(text: String): String {
+    val chars = splitCodePoints(text).map { "\"" + it.replace("\"", "\"\"") + "\"" }
+    if (chars.size == 1) return chars.single()
+    return "NEAR(${chars.joinToString(" ")}, ${chars.size - 2 + CJK_NEAR_SLACK})"
+}
+
+/**
+ * 按码位切开，代理对（emoji 这类）算一个整体。
+ * 不用 `String.codePoints()`——那个要 Android 14（API 34）才有，我们最低是 33。
+ */
+private fun splitCodePoints(text: String): List<String> {
+    val out = mutableListOf<String>()
+    var index = 0
+    while (index < text.length) {
+        val c = text[index]
+        if (c.isHighSurrogate() && index + 1 < text.length && text[index + 1].isLowSurrogate()) {
+            out.add(text.substring(index, index + 2))
+            index += 2
+        } else {
+            out.add(c.toString())
+            index++
+        }
+    }
+    return out
+}
+
+private fun Char.isAsciiLetterOrDigit(): Boolean = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'

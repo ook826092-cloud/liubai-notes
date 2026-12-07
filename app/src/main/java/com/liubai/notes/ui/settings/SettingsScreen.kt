@@ -163,6 +163,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                                     Graph.notes.purgeExpired(
                                         System.currentTimeMillis() - Settings.TRASH_RETENTION_MILLIS,
                                     )
+                                    Graph.noteFts.pruneOrphans()
                                 }
                             }
                         },
