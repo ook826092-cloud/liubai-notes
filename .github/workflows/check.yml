@@ -113,6 +113,35 @@ jobs:
           path: app/build/reports/lint-results-*.html
           if-no-files-found: ignore
 
+  # ---------- 改动范围判断 ----------
+  # push 事件里 head_commit.modified 取不可靠（实测改过 flutter/ 仍然判断为没改），
+  # 改成用 git diff 实算，谁改了什么一目了然。
+  changes:
+    name: 改动范围
+    runs-on: ubuntu-latest
+    outputs:
+      flutter: ${{ steps.diff.outputs.flutter }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: 算改了哪些目录
+        id: diff
+        run: |
+          if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+            CHANGED=$(git --no-pager diff --name-only HEAD^ HEAD)
+          else
+            CHANGED=$(git --no-pager ls-files)
+          fi
+          echo "本次改动文件："
+          echo "$CHANGED"
+          if echo "$CHANGED" | grep -q '^flutter/'; then
+            echo "flutter=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "flutter=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # ---------- Flutter 侧 ----------
   # 依据《留白-开发文档》2.8 / 3.5：浏览器和 Markdown 阅读是 Flutter 整页模块，
   # 一万多行 Dart，Kotlin 那套工具一个字都看不懂，必须单开一条。
@@ -120,14 +149,13 @@ jobs:
     name: Flutter
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # 只在三种情况下跑：手动触发、这次改动确实碰了 flutter/ 目录、发布线调用。
+    needs: changes
+    # 三种情况跑：手动触发、发布线调用、这次改动确实碰了 flutter/ 目录。
     # 平时改 Kotlin 不陪跑，省四分钟。
     if: |
       github.event_name == 'workflow_dispatch'
       || github.event_name == 'workflow_call'
-      || contains(toJSON(github.event.head_commit.added), 'flutter/')
-      || contains(toJSON(github.event.head_commit.modified), 'flutter/')
-      || contains(toJSON(github.event.head_commit.removed), 'flutter/')
+      || needs.changes.outputs.flutter == 'true'
     steps:
       - uses: actions/checkout@v4
 
@@ -148,7 +176,13 @@ jobs:
 
       - name: 格式检查
         working-directory: flutter
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: |
+          if dart format --output=none --set-exit-if-changed lib test; then
+            exit 0
+          fi
+          echo "::error::有文件不符合 dart format，下面是格式化后应该长的样子"
+          dart format --show=changed lib test || true
+          exit 1
 
       - name: 测试
         working-directory: flutter
