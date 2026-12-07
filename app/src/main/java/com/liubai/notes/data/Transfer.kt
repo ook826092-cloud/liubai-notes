@@ -101,15 +101,30 @@ object Transfer {
     ): NoteEntity? {
         val text = raw.replace("\r\n", "\n").replace('\r', '\n')
         val blocks = MarkdownCodec.decode(text)
+        return createNoteFromBlocks(blocks, MarkdownCodec.guessTitle(text, fallback), fallback, folderId)
+    }
+
+    /**
+     * 块已经准备好了的落地（网址导入走这条）：写库 + 更新索引。
+     * [noteId] 传进来是因为附件行要先知道笔记 id 才能写。
+     */
+    internal suspend fun createNoteFromBlocks(
+        blocks: List<Block>,
+        title: String,
+        fallback: String,
+        folderId: String?,
+        noteId: String = UUID.randomUUID().toString(),
+    ): NoteEntity? {
+        if (blocks.isEmpty()) return null
         val plain = BlockCodec.plainText(blocks)
         val now = System.currentTimeMillis()
         // 目标文件夹可能已经被删了，那就落成「未归档」，总比进了一个看不见的文件夹强
         val target = folderId?.let { if (Graph.folders.byId(it) != null) it else null }
         val note =
             NoteEntity(
-                id = UUID.randomUUID().toString(),
+                id = noteId,
                 folderId = target,
-                title = MarkdownCodec.guessTitle(text, fallback),
+                title = title.trim().ifBlank { fallback },
                 bodyPlain = plain,
                 contentJson = BlockCodec.encode(blocks),
                 preview = plain.replace("\n", " ").trim().take(60),

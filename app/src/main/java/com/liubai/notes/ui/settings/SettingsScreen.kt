@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +34,7 @@ import com.liubai.notes.Graph
 import com.liubai.notes.data.NoteSort
 import com.liubai.notes.data.Settings
 import com.liubai.notes.data.Transfer
+import com.liubai.notes.data.WebImport
 import io.github.robinpcrd.cupertino.CupertinoSegmentedControl
 import io.github.robinpcrd.cupertino.CupertinoSegmentedControlTab
 import io.github.robinpcrd.cupertino.CupertinoSwitch
@@ -43,6 +46,7 @@ import io.github.robinpcrd.cupertino.icons.outlined.Eye
 import io.github.robinpcrd.cupertino.icons.outlined.NoteText
 import io.github.robinpcrd.cupertino.icons.outlined.RectanglePortraitAndArrowForward
 import io.github.robinpcrd.cupertino.icons.outlined.SquareAndArrowUp
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -50,6 +54,10 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiDialogTextField
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.ios.LocalIosPalette
@@ -81,6 +89,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
             }.getOrNull() ?: "0.1.0"
         }
+
+    var showUrlDialog by remember { mutableStateOf(false) }
+    var urlInput by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
 
     val importLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -114,6 +126,50 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
         }
+
+    if (showUrlDialog) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { if (!importing) showUrlDialog = false },
+            title = "从网址导入",
+            actions =
+                listOf(
+                    MochiDialogAction(
+                        label = "取消",
+                        role = MochiDialogActionRole.Cancel,
+                        enabled = !importing,
+                        onClick = { showUrlDialog = false },
+                    ),
+                    MochiDialogAction(
+                        label = if (importing) "抓取中…" else "导入",
+                        role = MochiDialogActionRole.Primary,
+                        enabled = urlInput.isNotBlank() && !importing,
+                        onClick = {
+                            importing = true
+                            scope.launch {
+                                val note = WebImport.importUrl(urlInput, DEFAULT_FOLDER_ID)
+                                importing = false
+                                showUrlDialog = false
+                                urlInput = ""
+                                val message =
+                                    if (note != null) {
+                                        "已导入「${note.title}」"
+                                    } else {
+                                        "没抓到正文：网址不对，或者这个页面要登录才看得见"
+                                    }
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    ),
+                ).toImmutableList(),
+        ) {
+            MochiDialogTextField(
+                value = urlInput,
+                onValueChange = { urlInput = it },
+                placeholder = "https://…",
+            )
+        }
+    }
 
     MochiCompactTitleScaffold(
         title = "设置",
@@ -235,6 +291,17 @@ fun SettingsScreen(onBack: () -> Unit) {
                 startAction = { SfSymbol(CupertinoIcons.Outlined.RectanglePortraitAndArrowForward, palette.yellow) },
                 // 文件管理器多半不认 text/markdown，只能放开全部类型，再按扩展名自己挑
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
+            )
+
+            SettingsDivider()
+
+            ArrowPreference(
+                title = "从网址导入",
+                summary = "贴一个网页地址，正文拆成标题和段落落成一篇",
+                titleColor = BasicComponentDefaults.titleColor(color = palette.label),
+                summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
+                startAction = { MochiIonicon("globe-outline", size = 20.dp, tint = palette.yellow, contentDescription = null) },
+                onClick = { showUrlDialog = true },
             )
 
             SettingsDivider()
