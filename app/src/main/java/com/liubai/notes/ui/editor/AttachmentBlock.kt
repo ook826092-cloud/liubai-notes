@@ -2,6 +2,7 @@ package com.liubai.notes.ui.editor
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -53,13 +54,15 @@ internal fun AttachmentRow(
     val styles = MochiTheme.textStyles
     val context = LocalContext.current
     val menuItems = remember { listOf(MochiItem("删除附件", destructive = true)).toImmutableList() }
-    val file = attachment?.let { AttachmentStore.file(context, it.refValue) }
-    val exists = file?.exists() == true
+    // 网址导入进来的图片不落盘，refValue 就是一个网址，直接交给 Coil 拉
+    val isRemote = attachment?.refType == AttachmentStore.REF_URL
+    val file = if (isRemote) null else attachment?.let { AttachmentStore.file(context, it.refValue) }
+    val exists = isRemote || file?.exists() == true
 
     MochiContextMenu(items = menuItems, onItemClick = { onRemove() }) {
         if (block.type == BlockType.IMAGE && exists) {
             AsyncImage(
-                model = file,
+                model = if (isRemote) attachment?.refValue else file,
                 contentDescription = attachment?.name,
                 contentScale = ContentScale.FillWidth,
                 modifier =
@@ -97,7 +100,12 @@ internal fun AttachmentRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (exists) formatSize(attachment?.size ?: 0L) else "附件已丢失",
+                        text =
+                            when {
+                                !exists -> "附件已丢失"
+                                isRemote -> "来自网页"
+                                else -> formatSize(attachment?.size ?: 0L)
+                            },
                         style = styles.footnote,
                         color = palette.secondaryLabel,
                     )
@@ -125,6 +133,10 @@ internal fun openAttachment(
     context: Context,
     attachment: AttachmentEntity,
 ) {
+    if (attachment.refType == AttachmentStore.REF_URL) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(attachment.refValue))) }
+        return
+    }
     val file = AttachmentStore.file(context, attachment.refValue)
     if (!file.exists()) return
     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)

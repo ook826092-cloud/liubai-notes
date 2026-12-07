@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- 网址导入要抓网页，附件块里的网页图片也要联网拉 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".LiubaiApp"
         android:allowBackup="false"
