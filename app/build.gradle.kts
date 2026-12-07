@@ -22,7 +22,7 @@ android {
         // 33 = Android 13，正好是真玻璃（AGSL 实时模糊）的门槛。
         // 低于 13 只能模拟，每个版本一套降级，维护成本不值。
         minSdk = 33
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
