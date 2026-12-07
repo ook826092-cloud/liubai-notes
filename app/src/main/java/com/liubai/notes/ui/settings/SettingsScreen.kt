@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.liubai.notes.DEFAULT_FOLDER_ID
 import com.liubai.notes.Graph
 import com.liubai.notes.data.NoteSort
 import com.liubai.notes.data.Settings
@@ -85,7 +86,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 scope.launch {
-                    val note = Transfer.importText(context, uri, Graph.DEFAULT_FOLDER_ID)
+                    val note = Transfer.importText(context, uri, DEFAULT_FOLDER_ID)
                     val message =
                         if (note != null) "已导入「${note.title}」" else "没导进来：只支持 .md / .txt，或者这个文件读不出来"
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -97,7 +98,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 scope.launch {
-                    val count = Transfer.importZip(context, uri, Graph.DEFAULT_FOLDER_ID)
+                    val count = Transfer.importZip(context, uri, DEFAULT_FOLDER_ID)
                     val message = if (count > 0) "导入了 $count 篇" else "没导进来：这个包里没有 .md / .txt"
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 }

@@ -1,6 +1,9 @@
 package com.liubai.notes.ui.editor
 
 import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +52,7 @@ import com.liubai.notes.data.Block
 import com.liubai.notes.data.BlockCodec
 import com.liubai.notes.data.BlockType
 import com.liubai.notes.data.NoteEntity
+import com.liubai.notes.data.Transfer
 import com.liubai.notes.ui.formatDateLine
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
@@ -307,6 +311,28 @@ fun EditorScreen(
         dirty = true
     }
 
+    val exportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+            if (uri != null) {
+                // 用内存里这一刻的内容导，不依赖库里的旧版本
+                val note =
+                    NoteEntity(
+                        id = id,
+                        folderId = snapFolder.value,
+                        title = snapTitle.value,
+                        bodyPlain = BlockCodec.plainText(snapBlocks.value),
+                        contentJson = BlockCodec.encode(snapBlocks.value),
+                        preview = "",
+                        createdAt = snapCreatedAt.value,
+                        updatedAt = System.currentTimeMillis(),
+                        pinned = snapPinned.value,
+                        locked = snapLocked.value,
+                    )
+                val ok = Transfer.writeText(context, uri, Transfer.exportMarkdown(note))
+                Toast.makeText(context, if (ok) "导出好了" else "导出失败", Toast.LENGTH_SHORT).show()
+            }
+        }
+
     fun share() {
         val plain = BlockCodec.plainText(blocks)
         val text = listOf(title, plain).filter { it.isNotBlank() }.joinToString("\n\n").trim()
@@ -331,6 +357,12 @@ fun EditorScreen(
                     "移动到…",
                     icon = { tint ->
                         MochiIonicon("folder-open-outline", size = 20.dp, tint = tint, contentDescription = null)
+                    },
+                ),
+                MochiItem(
+                    "导出为 Markdown",
+                    icon = { tint ->
+                        MochiIonicon("download-outline", size = 20.dp, tint = tint, contentDescription = null)
                     },
                 ),
                 MochiItem("删除", destructive = true, icon = { tint ->
@@ -448,6 +480,12 @@ fun EditorScreen(
                                 }
 
                                 2 -> {
+                                    exportLauncher.launch(
+                                        Transfer.safeFileName(snapTitle.value.ifBlank { "无标题" }) + ".md",
+                                    )
+                                }
+
+                                3 -> {
                                     showDelete = true
                                 }
                             }
