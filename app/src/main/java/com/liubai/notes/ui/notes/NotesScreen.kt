@@ -41,6 +41,11 @@ import com.liubai.notes.ui.isToday
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiContextMenu
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiToolbarScaffold
@@ -329,6 +334,7 @@ private fun NoteRow(
 fun TrashScreen(onBack: () -> Unit) {
     val notes by Graph.notes.observeTrash().collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
+    var showClearAll by remember { mutableStateOf(false) }
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
 
@@ -347,6 +353,16 @@ fun TrashScreen(onBack: () -> Unit) {
                         size = 22.dp,
                         tint = palette.yellow,
                         contentDescription = "返回",
+                    )
+                }
+            },
+            actions = {
+                if (notes.isNotEmpty()) {
+                    MochiBarButton(
+                        text = "清空",
+                        onClick = { showClearAll = true },
+                        // 破坏性动作用红字，不跟品牌黄混
+                        colors = MochiButtonDefaults.barColors().copy(content = palette.red),
                     )
                 }
             },
@@ -415,5 +431,25 @@ fun TrashScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showClearAll) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { showClearAll = false },
+            title = "清空最近删除？",
+            message = "这里所有备忘录会被永久删除，不能恢复。",
+            actions = persistentListOf(
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { showClearAll = false }),
+                MochiDialogAction(
+                    label = "删除",
+                    role = MochiDialogActionRole.Destructive,
+                    onClick = {
+                        showClearAll = false
+                        scope.launch { Graph.notes.purgeExpired(Long.MAX_VALUE) }
+                    },
+                ),
+            ),
+        )
     }
 }

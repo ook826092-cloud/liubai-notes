@@ -27,6 +27,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -79,6 +81,8 @@ fun EditorScreen(
 
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    // 新建的笔记进来就能打字，不用先点一下标题
+    val titleFocus = remember { FocusRequester() }
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
 
@@ -128,6 +132,17 @@ fun EditorScreen(
     // 系统返回手势、上滑杀进程，都走这里，不经过顶栏按钮
     DisposableEffect(id) {
         onDispose { save() }
+    }
+
+    // 新建：读完（虽然新建没东西可读）就把光标放标题上，键盘直接起来
+    LaunchedEffect(loaded, freshNote) {
+        if (loaded && freshNote) {
+            try {
+                titleFocus.requestFocus()
+            } catch (_: IllegalStateException) {
+                // 还没上树就请求会抛，忽略
+            }
+        }
     }
 
     LaunchedEffect(id) {
@@ -194,7 +209,7 @@ fun EditorScreen(
                     title = it
                     dirty = true
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
                 textStyle = styles.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
                     color = palette.label,

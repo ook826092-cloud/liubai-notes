@@ -39,3 +39,17 @@ jobs:
             exit 1
           fi
           echo "没有版本判断，干净"
+
+      - name: 单元测试
+        run: gradle :app:testReleaseUnitTest --no-daemon --stacktrace
+
+      - name: 静态检查（Android Lint）
+        run: gradle :app:lintRelease --no-daemon --stacktrace
+
+      - name: 留档检查报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-*.html
+          if-no-files-found: ignore

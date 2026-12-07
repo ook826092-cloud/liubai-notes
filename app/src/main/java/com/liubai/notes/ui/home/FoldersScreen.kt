@@ -82,6 +82,8 @@ fun FoldersScreen(
     var showNewFolder by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<FolderEntity?>(null) }
+    var renaming by remember { mutableStateOf<FolderEntity?>(null) }
+    var renameText by remember { mutableStateOf("") }
 
     val visible = if (query.isBlank()) folders else folders.filter { it.name.contains(query, true) }
 
@@ -203,6 +205,7 @@ fun FoldersScreen(
                                 reorderState = reorder,
                                 canDelete = folder.id != "inbox",
                                 onDelete = { pendingDelete = folder },
+                                onRename = { renaming = folder; renameText = folder.name },
                             )
                         } else {
                             MochiListRow(
@@ -285,6 +288,36 @@ fun FoldersScreen(
         }
     }
 
+    // 重命名
+    renaming?.let { folder ->
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { renaming = null },
+            title = "重新命名",
+            actions = persistentListOf(
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel, onClick = { renaming = null }),
+                MochiDialogAction(
+                    label = "存储",
+                    role = MochiDialogActionRole.Primary,
+                    enabled = renameText.isNotBlank(),
+                    onClick = {
+                        val name = renameText.trim()
+                        if (name.isNotEmpty()) {
+                            scope.launch { Graph.folders.upsert(folder.copy(name = name)) }
+                        }
+                        renaming = null
+                    },
+                ),
+            ),
+        ) {
+            MochiDialogTextField(
+                value = renameText,
+                onValueChange = { renameText = it.take(40) },
+                placeholder = "名称",
+            )
+        }
+    }
+
     // 删除文件夹确认
     pendingDelete?.let { folder ->
         MochiDialog(
@@ -323,6 +356,7 @@ private fun FolderEditRow(
     reorderState: ui.feice.mochi.list.MochiReorderState,
     canDelete: Boolean,
     onDelete: () -> Unit,
+    onRename: () -> Unit,
 ) {
     val palette = LocalIosPalette.current
     val styles = MochiTheme.textStyles
@@ -384,7 +418,13 @@ private fun FolderEditRow(
             color = palette.label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onRename,
+                ),
         )
         if (count > 0) {
             Text(
