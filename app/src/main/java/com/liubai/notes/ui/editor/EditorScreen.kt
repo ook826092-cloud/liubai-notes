@@ -282,7 +282,9 @@ fun EditorScreen(
                                     dirty = true
                                 }
 
-                                1 -> showDelete = true
+                                1 -> {
+                                    showDelete = true
+                                }
                             }
                         },
                     ) {
