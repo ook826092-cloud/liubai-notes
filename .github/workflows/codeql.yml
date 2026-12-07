@@ -11,8 +11,11 @@ on:
     # 每周一凌晨两点，兜住依赖和规则库更新带来的新问题
     - cron: '0 18 * * 0'
 
+# 同一分支、同一触发方式的新任务顶掉旧的（省资源）。
+# 但触发方式要算进分组：发布流程（workflow_dispatch）会复用本文件，
+# 以前只按 ref 分组，往 main 推一下就会把发布流程里的检查顶掉，整次发版白跑。
 concurrency:
-  group: codeql-${{ github.ref }}
+  group: codeql-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
