@@ -43,7 +43,9 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-产物：`留白-0.1.0.apk`，release 签名。
+产物：`Liubai-0.1.0.apk`，release 签名。
+
+> GitHub 上传 Release 资产时会把文件名里的中文剥掉（`留白-x.apk` 会变成 `-x.apk`），所以仓库里用 ASCII 名，发给人的时候再叫 `留白-x.y.z.apk`。
 签名走仓库 Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
 
 ## 目录

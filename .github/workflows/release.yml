@@ -47,7 +47,8 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME:-0.1.0}"
           VERSION="${VERSION#v}"
-          OUT="留白-${VERSION}.apk"
+          # GitHub 会把资产名里的中文剥掉，仓库里先用 ASCII，发给人的时候再叫「留白」
+          OUT="Liubai-${VERSION}.apk"
           APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
           cp "$APK" "$OUT"
           echo "file=$OUT" >> "$GITHUB_OUTPUT"
