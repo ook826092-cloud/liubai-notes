@@ -2,6 +2,7 @@ package com.liubai.notes.data
 
 import android.content.Context
 import android.net.Uri
+import java.io.File
 import java.util.UUID
 
 /**
@@ -51,8 +52,54 @@ object Transfer {
         val fileName = AttachmentStore.meta(context, uri)?.first ?: return null
         if (!isSupported(fileName)) return null
         val raw = readText(context, uri) ?: return null
+        return createNote(raw, fileName.substringBeforeLast('.', fileName), folderId)
+    }
+
+    /**
+     * 解一个 zip，里面的每个 md / txt 落成一篇笔记，返回导进来几篇。
+     * 图片这批先不挂附件，等编辑页能插图了再一起做。
+     */
+    suspend fun importZip(
+        context: Context,
+        uri: Uri,
+        folderId: String?,
+    ): Int {
+        val temp = File(context.cacheDir, "import-${UUID.randomUUID()}.zip")
+        val copied =
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    temp.outputStream().use { sink -> input.copyTo(sink) }
+                } != null
+            } catch (_: Exception) {
+                false
+            }
+        if (!copied) return 0
+        val dir = File(context.cacheDir, "import-${UUID.randomUUID()}")
+        val files =
+            try {
+                ZipIo.unzip(temp, dir)
+            } catch (_: Exception) {
+                emptyList()
+            } finally {
+                temp.delete()
+            }
+        var count = 0
+        files.filter { isSupported(it.name) }.forEach { file ->
+            val text = runCatching { file.readText() }.getOrNull() ?: return@forEach
+            val fallback = file.name.substringBeforeLast('.', file.name)
+            if (createNote(text, fallback, folderId) != null) count++
+        }
+        dir.deleteRecursively()
+        return count
+    }
+
+    /** 一篇笔记的落地：文本 → 块 → 笔记 → 索引。 */
+    private suspend fun createNote(
+        raw: String,
+        fallback: String,
+        folderId: String?,
+    ): NoteEntity? {
         val text = raw.replace("\r\n", "\n").replace('\r', '\n')
-        val fallback = fileName.substringBeforeLast('.', fileName)
         val blocks = MarkdownCodec.decode(text)
         val plain = BlockCodec.plainText(blocks)
         val now = System.currentTimeMillis()
@@ -86,5 +133,58 @@ object Transfer {
         val firstIsSameHeading =
             blocks.firstOrNull()?.let { it.type == BlockType.HEADING && it.text.trim() == title } == true
         return if (firstIsSameHeading) body else "# $title\n\n$body"
+    }
+
+    private val illegalInName = Regex("[\\\\/:*?\"<>|]")
+
+    /** 文件名里不能有 `/ \\ : * ? " < > |`，Windows 那边会直接打不开。 */
+    fun safeFileName(name: String): String =
+        illegalInName
+            .replace(name, "_")
+            .trim()
+            .take(60)
+            .ifBlank { "无标题" }
+
+    /**
+     * 把没删的笔记全部导出成一个 zip：每篇一个 md，附件放在 `attachments/`。
+     * 重名的文件加序号，不会互相盖掉。返回写成功没有。
+     */
+    suspend fun exportZip(
+        context: Context,
+        uri: Uri,
+    ): Boolean {
+        val notes = Graph.notes.all().filter { it.deletedAt == null }
+        val work = File(context.cacheDir, "export-${UUID.randomUUID()}").apply { mkdirs() }
+        val entries = mutableListOf<Pair<String, File>>()
+        val used = mutableSetOf<String>()
+        notes.forEach { note ->
+            val base = safeFileName(note.title.ifBlank { "无标题" })
+            var name = "$base.md"
+            var serial = 2
+            while (!used.add(name)) {
+                name = "$base-$serial.md"
+                serial++
+            }
+            val file = File(work, name)
+            runCatching { file.writeText(exportMarkdown(note)) }.getOrNull() ?: return@forEach
+            entries.add(name to file)
+        }
+        Graph.attachments.all().forEach { attachment ->
+            if (attachment.refType != AttachmentStore.REF_LOCAL) return@forEach
+            val source = AttachmentStore.file(context, attachment.refValue)
+            if (!source.exists()) return@forEach
+            entries.add("attachments/${attachment.refValue}" to source)
+        }
+        val archive = File(work, "liubai.zip")
+        return try {
+            ZipIo.zip(entries, archive)
+            context.contentResolver.openOutputStream(uri)?.use { sink ->
+                archive.inputStream().use { source -> source.copyTo(sink) }
+            } != null
+        } catch (_: Exception) {
+            false
+        } finally {
+            work.deleteRecursively()
+        }
     }
 }

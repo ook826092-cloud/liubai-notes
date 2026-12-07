@@ -41,6 +41,7 @@ import io.github.robinpcrd.cupertino.icons.outlined.Clock
 import io.github.robinpcrd.cupertino.icons.outlined.Eye
 import io.github.robinpcrd.cupertino.icons.outlined.NoteText
 import io.github.robinpcrd.cupertino.icons.outlined.RectanglePortraitAndArrowForward
+import io.github.robinpcrd.cupertino.icons.outlined.SquareAndArrowUp
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -88,6 +89,27 @@ fun SettingsScreen(onBack: () -> Unit) {
                     val message =
                         if (note != null) "已导入「${note.title}」" else "没导进来：只支持 .md / .txt，或者这个文件读不出来"
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+    val zipImportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val count = Transfer.importZip(context, uri, Graph.DEFAULT_FOLDER_ID)
+                    val message = if (count > 0) "导入了 $count 篇" else "没导进来：这个包里没有 .md / .txt"
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+    val exportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val ok = Transfer.exportZip(context, uri)
+                    Toast.makeText(context, if (ok) "导出好了" else "导出失败", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -212,6 +234,28 @@ fun SettingsScreen(onBack: () -> Unit) {
                 startAction = { SfSymbol(CupertinoIcons.Outlined.RectanglePortraitAndArrowForward, palette.yellow) },
                 // 文件管理器多半不认 text/markdown，只能放开全部类型，再按扩展名自己挑
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
+            )
+
+            SettingsDivider()
+
+            ArrowPreference(
+                title = "导入 zip",
+                summary = "一个包里的每篇 md / txt 各变成一篇备忘录，GBK 文件名不会乱码",
+                titleColor = BasicComponentDefaults.titleColor(color = palette.label),
+                summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
+                startAction = { SfSymbol(CupertinoIcons.Outlined.RectanglePortraitAndArrowForward, palette.yellow) },
+                onClick = { zipImportLauncher.launch(arrayOf("*/*")) },
+            )
+
+            SettingsDivider()
+
+            ArrowPreference(
+                title = "导出全部",
+                summary = "把没删的备忘录打成 zip，附件一起带走",
+                titleColor = BasicComponentDefaults.titleColor(color = palette.label),
+                summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
+                startAction = { SfSymbol(CupertinoIcons.Outlined.SquareAndArrowUp, palette.yellow) },
+                onClick = { exportLauncher.launch("留白-导出.zip") },
             )
         }
 
