@@ -23,6 +23,7 @@ class BrowserTabState {
   String url;
   String title;
   InAppWebViewController? controller;
+  final FindInteractionController findController = FindInteractionController();
   bool canGoBack = false;
   bool canGoForward = false;
   bool loading = false;
@@ -240,10 +241,10 @@ class _BrowserPageState extends State<BrowserPage> {
       return;
     }
     if (query.isEmpty) {
-      await controller.clearMatches();
+      await _activeTab.findController.clearMatches();
       return;
     }
-    await controller.findAllAsync(find: query);
+    await _activeTab.findController.findAll(find: query);
   }
 
   Future<void> _findNext(bool forward) async {
@@ -251,7 +252,7 @@ class _BrowserPageState extends State<BrowserPage> {
     if (controller == null) {
       return;
     }
-    await controller.findNext(forward: forward);
+    await _activeTab.findController.findNext(forward: forward);
   }
 
   Future<void> _closeFind() async {
@@ -261,7 +262,7 @@ class _BrowserPageState extends State<BrowserPage> {
     });
     final InAppWebViewController? controller = _activeTab.controller;
     if (controller != null) {
-      await controller.clearMatches();
+      await _activeTab.findController.clearMatches();
     }
   }
 
@@ -789,6 +790,7 @@ class _BrowserPageState extends State<BrowserPage> {
     }
     return InAppWebView(
       key: ValueKey<int>(tab.id),
+      findInteractionController: tab.findController,
       initialUrlRequest: URLRequest(url: WebUri(tab.url)),
       initialSettings: InAppWebViewSettings(
         javaScriptEnabled: true,

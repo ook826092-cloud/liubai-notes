@@ -8,6 +8,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show SelectionArea;
 
 import '../bridge/bridges.dart';
 import '../theme/liubai_theme.dart';
