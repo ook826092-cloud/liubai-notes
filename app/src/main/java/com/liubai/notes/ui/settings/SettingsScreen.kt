@@ -1,5 +1,8 @@
 package com.liubai.notes.ui.settings
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -27,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.liubai.notes.Graph
 import com.liubai.notes.data.NoteSort
 import com.liubai.notes.data.Settings
+import com.liubai.notes.data.Transfer
 import io.github.robinpcrd.cupertino.CupertinoSegmentedControl
 import io.github.robinpcrd.cupertino.CupertinoSegmentedControlTab
 import io.github.robinpcrd.cupertino.CupertinoSwitch
@@ -36,6 +40,7 @@ import io.github.robinpcrd.cupertino.icons.outlined.ArrowUpArrowDown
 import io.github.robinpcrd.cupertino.icons.outlined.Clock
 import io.github.robinpcrd.cupertino.icons.outlined.Eye
 import io.github.robinpcrd.cupertino.icons.outlined.NoteText
+import io.github.robinpcrd.cupertino.icons.outlined.RectanglePortraitAndArrowForward
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -73,6 +78,18 @@ fun SettingsScreen(onBack: () -> Unit) {
             runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
             }.getOrNull() ?: "0.1.0"
+        }
+
+    val importLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val note = Transfer.importText(context, uri, Graph.DEFAULT_FOLDER_ID)
+                    val message =
+                        if (note != null) "已导入「${note.title}」" else "没导进来：只支持 .md / .txt，或者这个文件读不出来"
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
     MochiCompactTitleScaffold(
@@ -169,6 +186,38 @@ fun SettingsScreen(onBack: () -> Unit) {
                         },
                     )
                 },
+            )
+        }
+
+        SmallTitle(
+            text = "关于",
+            textColor = palette.secondaryLabel,
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        )
+
+        SmallTitle(
+            text = "导入导出",
+            textColor = palette.secondaryLabel,
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            colors =
+                CardDefaults.defaultColors(
+                    color = MochiDefaults.groupedContainer(),
+                    contentColor = palette.label,
+                ),
+            onClick = null,
+        ) {
+            ArrowPreference(
+                title = "导入 Markdown",
+                summary = "把 .md 或 .txt 文件变成一篇备忘录，放进「我的备忘录」",
+                titleColor = BasicComponentDefaults.titleColor(color = palette.label),
+                summaryColor = BasicComponentDefaults.summaryColor(color = palette.secondaryLabel),
+                startAction = { SfSymbol(CupertinoIcons.Outlined.RectanglePortraitAndArrowForward, palette.yellow) },
+                // 文件管理器多半不认 text/markdown，只能放开全部类型，再按扩展名自己挑
+                onClick = { importLauncher.launch(arrayOf("*/*")) },
             )
         }
 

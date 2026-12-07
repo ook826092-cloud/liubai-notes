@@ -24,6 +24,9 @@ import kotlinx.coroutines.launch
  * 启动顺序有讲究：设置要先于数据库初始化（启动时清理回收站要读「保留 30 天」开关）。
  */
 object Graph {
+    /** 0.1 建库时自动建的那个「我的备忘录」。导入的东西默认落这里。 */
+    const val DEFAULT_FOLDER_ID = "folder-my-notes"
+
     lateinit var appContext: Context
         private set
 
@@ -73,7 +76,7 @@ object Graph {
         noteFts = NoteFts(db)
         (app as LiubaiApp).scope.launch {
             if (folders.count() == 0) {
-                val id = "folder-my-notes"
+                val id = DEFAULT_FOLDER_ID
                 val folder =
                     FolderEntity(
                         id = id,
