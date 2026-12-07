@@ -16,9 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.ui.res.painterResource
+import com.liubai.notes.R
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -65,7 +64,7 @@ fun FoldersScreen(
                 containerColor = AccentYellow,
                 contentColor = Color.Black
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "新建文件夹")
+                Icon(painterResource(R.drawable.ic_add), contentDescription = "新建文件夹")
             }
         }
     ) { padding ->
@@ -159,7 +158,7 @@ private fun FolderRow(name: String, onClick: () -> Unit) {
         ) {
             Text(text = name, style = MaterialTheme.typography.titleLarge)
             Icon(
-                Icons.Filled.KeyboardArrowRight,
+                painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant

@@ -16,10 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.res.painterResource
+import com.liubai.notes.R
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,7 +64,7 @@ fun NotesScreen(
                 containerColor = AccentYellow,
                 contentColor = Color.Black
             ) {
-                Icon(Icons.Filled.Edit, contentDescription = "新建备忘录")
+                Icon(painterResource(R.drawable.ic_edit), contentDescription = "新建备忘录")
             }
         }
     ) { padding ->
@@ -84,7 +82,7 @@ fun NotesScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    Icon(painterResource(R.drawable.ic_back), contentDescription = "返回")
                 }
                 Text(
                     text = title,
@@ -203,7 +201,7 @@ fun TrashScreen(onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    Icon(painterResource(R.drawable.ic_back), contentDescription = "返回")
                 }
                 Text("最近删除", style = MaterialTheme.typography.titleLarge)
             }
