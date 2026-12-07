@@ -6,6 +6,7 @@ composeBom = "2026.12.00"
 room = "2.8.1"
 mochi = "0.3.0"
 kotlinxImmutable = "0.5.2"
+cascade = "1.10.1"
 coreKtx = "1.17.0"
 activityCompose = "1.11.0"
 lifecycle = "2.9.3"
@@ -31,6 +32,7 @@ mochi = { group = "io.github.feice11", name = "mochi-compose", version.ref = "mo
 mochi-ios = { group = "io.github.feice11", name = "mochi-ios", version.ref = "mochi" }
 mochi-icons = { group = "io.github.feice11", name = "mochi-icons", version.ref = "mochi" }
 kotlinx-collections-immutable = { group = "org.jetbrains.kotlinx", name = "kotlinx-collections-immutable", version.ref = "kotlinxImmutable" }
+cascade-editor = { group = "io.github.linreal", name = "cascade-editor", version.ref = "cascade" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

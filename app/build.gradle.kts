@@ -86,6 +86,7 @@ dependencies {
     implementation(libs.mochi)
     implementation(libs.mochi.ios)
     implementation(libs.mochi.icons)
+    implementation(libs.cascade.editor)
     implementation(libs.kotlinx.collections.immutable)
 
     implementation(libs.room.runtime)
