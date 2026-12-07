@@ -14,10 +14,6 @@ console-reports:
 
 complexity:
   active: false
-  # 校验型函数（网址、zip 条目）逐项抛错是本职
-  ThrowsCount:
-    active: true
-    max: 4
 
 coroutines:
   active: true

@@ -182,6 +182,7 @@ object ZipIo {
      * 流式解出一个条目，边写边数实际字节：超过单条上限或剩余总量上限就删半成品并抛 ZipLimitException。
      * 自己流式写而不是用 zip4j 的 extractFile，是为了在写满磁盘之前就拦住解压炸弹。
      */
+    @Suppress("ThrowsCount") // 解压上限逐项校验
     private fun extractEntry(
         zip: ZipFile,
         header: FileHeader,

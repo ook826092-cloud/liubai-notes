@@ -72,6 +72,7 @@ object WebImport {
     }
 
     /** 主机名解析后逐个地址查，任何一个落进内网就拒绝，防 DNS 指向内网。 */
+    @Suppress("ThrowsCount") // 逐项校验内网地址，抛错是本职
     private fun assertPublicHost(url: URL) {
         val host = url.host ?: throw BlockedException("网址不对")
         val addresses =
@@ -93,6 +94,7 @@ object WebImport {
         }
     }
 
+    @Suppress("ThrowsCount")
     private fun fetch(start: URL): String? {
         var current = start
         repeat(MAX_REDIRECTS + 1) {
